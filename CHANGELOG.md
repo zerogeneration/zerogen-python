@@ -3,7 +3,8 @@
 ## 0.5.0
 
 This release follows the API's new attachment contract, and breaks attachment
-code written for 0.4. Nothing else changes for existing code. Its attachment
+code written for 0.4. Nothing else changes for existing code. It also adds
+customer buckets. Its attachment
 models need the fields the API added for this release, so 0.4's
 `attachments.list` and `attachments.versions` can't read the new API, and
 0.5 can't read an older deployment of it.
@@ -21,6 +22,11 @@ models need the fields the API added for this release, so 0.4's
   `attachments` as `AttachmentSummary` items, without their text. Lists of
   folders and assets carry `attachment_count`. Both appear only where
   attachments are enabled.
+- Buckets: `bucket_connections.list`, `files`, `import_files` and
+  `export_asset` browse the organization's connected Google Cloud Storage,
+  Amazon S3 and Cloudflare R2 buckets, import files into the Library, and
+  export assets to them, with the `external:import` and `external:export`
+  scopes.
 - `runs.create` takes `layers`, for image-to-layers models.
 - Types from the current API, including new models.
 

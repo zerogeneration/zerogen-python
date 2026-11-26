@@ -345,6 +345,38 @@ with its description and size in `bytes` but no text, and lists of folders and
 assets carry an `attachment_count` when it's above zero. Read the text with
 `attachments.get`.
 
+## Buckets
+
+`bucket_connections` works with the Google Cloud Storage, Amazon S3 and
+Cloudflare R2 buckets your organization's admins connected in ZeroGen.
+Browsing and importing need the `external:import` scope, and exporting needs
+`external:export`. Bucket connections have to be enabled for your
+organization, and test keys can't use them. Admins connect buckets in
+ZeroGen's settings.
+
+```python
+connections = zerogen.bucket_connections.list().data
+shots = next(connection for connection in connections if connection.can_import)
+
+entries = zerogen.bucket_connections.files(shots.id, path="SH010/").data
+paths = [e.path for e in entries if e.type == "file" and e.cannot_import is None][:10]
+
+result = zerogen.bucket_connections.import_files(
+    shots.id, {"projectId": project.id, "paths": paths}
+)
+for file in result.files:
+    print(file.path, file.status, file.asset_id)
+```
+
+An import copies up to 10 files and reports each path's `status`:
+`"imported"`, `"exists"` when the project already holds those bytes,
+`"failed"`, or `"not_started"` when the request ran out of time, so send those
+paths again. `export_asset(connection_id, {"assetId": ..., "folder": ...})`
+writes one asset into a folder of the bucket. It never overwrites or deletes: a
+file already at that path comes back as `"exists"`. Neither costs anything in
+ZeroGen, but reading or writing a bucket can cost its owner a transfer or
+retrieval fee.
+
 ## Downloads
 
 To download an asset's original file, use `assets.download`. It returns the

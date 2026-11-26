@@ -22,6 +22,7 @@ from ._pagination import AsyncPage, AsyncPaginator, Page
 from ._version import __version__
 from .resources.assets import Assets, AsyncAssets
 from .resources.attachments import AsyncAttachments, Attachments
+from .resources.bucket_connections import AsyncBucketConnections, BucketConnections
 from .resources.folders import AsyncFolders, Folders
 from .resources.labels import AsyncLabels, Labels
 from .resources.luts import AsyncLuts, Luts
@@ -142,6 +143,7 @@ class ZeroGen(_BaseClient):
     naming_presets: NamingPresets
     skills: Skills
     attachments: Attachments
+    bucket_connections: BucketConnections
 
     def __init__(
         self,
@@ -189,6 +191,7 @@ class ZeroGen(_BaseClient):
         self.naming_presets = NamingPresets(self)
         self.skills = Skills(self)
         self.attachments = Attachments(self)
+        self.bucket_connections = BucketConnections(self)
 
     def me(self, **options: Unpack[RequestOptions]) -> Me:
         """The API key, the organization it belongs to, and what it can do."""
@@ -336,6 +339,7 @@ class AsyncZeroGen(_BaseClient):
     naming_presets: AsyncNamingPresets
     skills: AsyncSkills
     attachments: AsyncAttachments
+    bucket_connections: AsyncBucketConnections
 
     def __init__(
         self,
@@ -384,6 +388,7 @@ class AsyncZeroGen(_BaseClient):
         self.naming_presets = AsyncNamingPresets(self)
         self.skills = AsyncSkills(self)
         self.attachments = AsyncAttachments(self)
+        self.bucket_connections = AsyncBucketConnections(self)
 
     async def me(self, **options: Unpack[RequestOptions]) -> Me:
         """The API key, the organization it belongs to, and what it can do."""

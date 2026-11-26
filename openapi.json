@@ -63,6 +63,10 @@
     {
       "name": "Attachments",
       "description": "Versioned text on projects, folders, Story clips and assets, in organizations with attachments enabled."
+    },
+    {
+      "name": "Buckets",
+      "description": "Browse the organization's connected cloud storage buckets, import their files and export assets to them, in organizations with bucket connections enabled."
     }
   ],
   "paths": {
@@ -5336,6 +5340,375 @@
           }
         }
       }
+    },
+    "/bucket-connections": {
+      "get": {
+        "operationId": "listBucketConnections",
+        "tags": [
+          "Buckets"
+        ],
+        "summary": "List bucket connections",
+        "description": "The Google Cloud Storage, Amazon S3 and Cloudflare R2 buckets the organization's admins connected in ZeroGen, and whether ZeroGen can import from and export to each. One page holds them all. Requires bucket connections enabled for the organization; test keys are refused.\n\nNeeds the `external:import` scope.",
+        "responses": {
+          "200": {
+            "description": "Every connection.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BucketConnectionList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/bucket-connections/{connectionId}/files": {
+      "get": {
+        "operationId": "listBucketFiles",
+        "tags": [
+          "Buckets"
+        ],
+        "summary": "List a bucket folder",
+        "description": "One folder of a connection, a page at a time: its subfolders, then the image, video and audio files the Library can take. Send a folder's `path` to list it. Browsing reads the bucket and changes nothing. A connection that has lost its access, or can only export, answers 409; a busy storage service answers 503. Requires bucket connections enabled for the organization; test keys are refused.\n\nNeeds the `external:import` scope.",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "path",
+            "required": true,
+            "description": "The bucket connection's ID, from List bucket connections",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": false,
+            "description": "The folder to list, from an earlier listing; empty or left out for the connection's top folder",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "nextCursor from the previous page, with the same path",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 3000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of folders and files.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BucketEntryList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/bucket-connections/{connectionId}/import": {
+      "post": {
+        "operationId": "importFromBucket",
+        "tags": [
+          "Buckets"
+        ],
+        "summary": "Import files from a bucket",
+        "description": "Copies up to 10 files, each up to 5 GB or, for an image, 200 MB, from a connection into `projectId`'s Library, one at a time; the bucket is unchanged. Each path reports its own outcome: a file whose bytes the project already holds returns that asset as `exists`, and a file the request ran out of time for is `not_started`, to send again. With `folderId`, the imported assets are also added to that folder. Importing charges nothing; reading the bucket may cost its owner a transfer or retrieval fee. Requires bucket connections enabled for the organization; test keys are refused.\n\nNeeds the `external:import` scope.",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "path",
+            "required": true,
+            "description": "The bucket connection's ID, from List bucket connections",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportFromBucketRequest"
+              },
+              "example": {
+                "projectId": "5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d",
+                "paths": [
+                  "plates/shot-010.mov"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One outcome for each path, in order.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BucketImport"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/bucket-connections/{connectionId}/export": {
+      "post": {
+        "operationId": "exportToBucket",
+        "tags": [
+          "Buckets"
+        ],
+        "summary": "Export an asset to a bucket",
+        "description": "Writes one asset of up to 5 GB into a folder of a connection, as a file named after the asset and its ID. It never overwrites or deletes a file: if one is already at that path, it is left as it is and `status` is `exists`. When the asset's project writes metadata sidecars, a generation also gets a JSON file beside it, written when missing even if the asset's file was there. A connection that has lost its access, or can only import, answers 409; a busy storage service, or a file that needs longer than one request, answers 503. Exporting charges nothing. Requires bucket connections enabled for the organization; test keys are refused.\n\nNeeds the `external:export` scope.",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "path",
+            "required": true,
+            "description": "The bucket connection's ID, from List bucket connections",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportToBucketRequest"
+              },
+              "example": {
+                "assetId": "3f6c2a1e-8b4d-4e2a-9c7f-1a2b3c4d5e6f",
+                "folder": "deliveries/2026-11-25/"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Nothing was written: the file, and any sidecar, were already there.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BucketExport"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The file, or a missing sidecar, was written.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BucketExport"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -7864,6 +8237,59 @@
         "required": [
           "version",
           "expectedVersion"
+        ],
+        "additionalProperties": false
+      },
+      "ImportFromBucketRequest": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The project whose Library receives the files"
+          },
+          "paths": {
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "description": "Up to 10 file paths from a listing of this connection, each once"
+          },
+          "folderId": {
+            "description": "A folder in the project to add the imported assets to",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "projectId",
+          "paths"
+        ],
+        "additionalProperties": false
+      },
+      "ExportToBucketRequest": {
+        "type": "object",
+        "properties": {
+          "assetId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The asset to export"
+          },
+          "folder": {
+            "description": "The destination folder, relative to the connection; empty or left out for its top folder. It need not exist yet.",
+            "type": "string",
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "assetId"
         ],
         "additionalProperties": false
       },
@@ -12081,6 +12507,331 @@
           "version",
           "restoredFrom",
           "outcome"
+        ]
+      },
+      "BucketConnection": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The connection's ID"
+          },
+          "name": {
+            "type": "string",
+            "description": "The bucket, and the folder within it, that the connection opens"
+          },
+          "canImport": {
+            "type": "boolean",
+            "description": "Whether ZeroGen can read from the bucket"
+          },
+          "canExport": {
+            "type": "boolean",
+            "description": "Whether ZeroGen can write to the bucket"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "canImport",
+          "canExport"
+        ]
+      },
+      "BucketConnectionList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BucketConnection"
+            }
+          },
+          "nextCursor": {
+            "description": "Send as cursor, with the same filters, for the next page; null on the last",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
+      "BucketEntry": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "folder",
+                  "file"
+                ]
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "Relative to the connection: empty for its top folder, a folder ends in `/`, a file doesn't."
+          },
+          "contentType": {
+            "description": "The type the file imports as; null for a folder",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sizeBytes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for a folder"
+          },
+          "cannotImport": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "empty",
+                  "large",
+                  "unreadable"
+                ]
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the file can't be imported: empty; large, over 200 MB for an image or 5 GB otherwise; or unreadable, stored compressed or under a key ZeroGen doesn't hold. Null when it can be, and for a folder."
+          },
+          "retrievalFee": {
+            "type": "boolean",
+            "description": "Reading the file costs the bucket's owner a retrieval fee, as archived storage does"
+          },
+          "alreadyInLibrary": {
+            "type": "boolean",
+            "description": "The file declares the SHA-256 of a file already in the organization's Library. A hint: an import still hashes the bytes it copies."
+          }
+        },
+        "required": [
+          "type",
+          "name",
+          "path",
+          "contentType",
+          "sizeBytes",
+          "cannotImport",
+          "retrievalFee",
+          "alreadyInLibrary"
+        ]
+      },
+      "BucketEntryList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BucketEntry"
+            }
+          },
+          "nextCursor": {
+            "description": "Send as cursor, with the same filters, for the next page; null on the last",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
+      "BucketImport": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "status": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "imported",
+                        "exists",
+                        "failed",
+                        "not_started"
+                      ]
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ],
+                  "description": "imported: a new asset; exists: the project already held these bytes, and assetId is that asset; failed: see error; not_started: the request ran out of time first, so send the path again"
+                },
+                "assetId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "name": {
+                  "description": "The asset's name",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "path",
+                "status",
+                "assetId",
+                "name",
+                "error"
+              ]
+            },
+            "description": "One outcome for each path, in the order sent"
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "filedAssetIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "error": {
+                    "description": "Why the assets couldn't be added; the import stands",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "filedAssetIds",
+                  "error"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The folder the assets were added to, when folderId was sent and a file imported"
+          }
+        },
+        "required": [
+          "projectId",
+          "files",
+          "folder"
+        ]
+      },
+      "BucketExport": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "exported",
+                  "exists"
+                ]
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "The asset's file. exported: a new file; exists: a file was already at that path, and it was left as it is"
+          },
+          "path": {
+            "type": "string",
+            "description": "The file's path. Relative to the connection: empty for its top folder, a folder ends in `/`, a file doesn't."
+          },
+          "sidecar": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "exported",
+                  "exists",
+                  "failed"
+                ]
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The metadata file beside a generation, when its project writes metadata sidecars; null otherwise"
+          },
+          "sidecarError": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "path",
+          "sidecar",
+          "sidecarError"
         ]
       },
       "Error": {

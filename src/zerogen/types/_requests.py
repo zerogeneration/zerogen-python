@@ -952,3 +952,32 @@ class ReviseAttachmentRequest(TypedDict, closed=True):
 class RestoreAttachmentRequest(TypedDict, closed=True):
     version: int
     expectedVersion: int
+
+
+ImportFromBucketRequestPath: TypeAlias = str
+
+
+class ImportFromBucketRequest(TypedDict, closed=True):
+    projectId: str
+    """
+    The project whose Library receives the files
+    """
+    paths: list[ImportFromBucketRequestPath]
+    """
+    Up to 10 file paths from a listing of this connection, each once
+    """
+    folderId: NotRequired[str]
+    """
+    A folder in the project to add the imported assets to
+    """
+
+
+class ExportToBucketRequest(TypedDict, closed=True):
+    assetId: str
+    """
+    The asset to export
+    """
+    folder: NotRequired[str]
+    """
+    The destination folder, relative to the connection; empty or left out for its top folder. It need not exist yet.
+    """

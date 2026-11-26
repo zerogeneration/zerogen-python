@@ -1,5 +1,6 @@
 from .assets import Assets, AsyncAssets
 from .attachments import AsyncAttachments, Attachments
+from .bucket_connections import AsyncBucketConnections, BucketConnections
 from .folders import AsyncFolders, Folders
 from .labels import AsyncLabels, Labels
 from .luts import AsyncLuts, Luts
@@ -14,6 +15,7 @@ __all__ = [
     "Assets",
     "AsyncAssets",
     "AsyncAttachments",
+    "AsyncBucketConnections",
     "AsyncFolders",
     "AsyncLabels",
     "AsyncLuts",
@@ -24,6 +26,7 @@ __all__ = [
     "AsyncSkills",
     "AsyncUploads",
     "Attachments",
+    "BucketConnections",
     "Folders",
     "Labels",
     "Luts",

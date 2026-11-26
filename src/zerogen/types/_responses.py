@@ -1009,6 +1009,123 @@ class AttachmentRestore(BaseModel):
     outcome: Literal["restored", "unchanged"] | str
 
 
+class BucketConnection(BaseModel):
+    id: str
+    """
+    The connection's ID
+    """
+    name: str
+    """
+    The bucket, and the folder within it, that the connection opens
+    """
+    can_import: bool = Field(..., alias="canImport")
+    """
+    Whether ZeroGen can read from the bucket
+    """
+    can_export: bool = Field(..., alias="canExport")
+    """
+    Whether ZeroGen can write to the bucket
+    """
+
+
+class BucketConnectionList(BaseModel):
+    data: list[BucketConnection]
+    next_cursor: str | None = Field(..., alias="nextCursor")
+    """
+    Send as cursor, with the same filters, for the next page; null on the last
+    """
+
+
+class BucketEntry(BaseModel):
+    type: Literal["folder", "file"] | str
+    name: str
+    path: str
+    """
+    Relative to the connection: empty for its top folder, a folder ends in `/`, a file doesn't.
+    """
+    content_type: str | None = Field(..., alias="contentType")
+    """
+    The type the file imports as; null for a folder
+    """
+    size_bytes: int | None = Field(..., alias="sizeBytes")
+    """
+    Null for a folder
+    """
+    cannot_import: Literal["empty", "large", "unreadable"] | str | None = Field(
+        ..., alias="cannotImport"
+    )
+    """
+    Why the file can't be imported: empty; large, over 200 MB for an image or 5 GB otherwise; or unreadable, stored compressed or under a key ZeroGen doesn't hold. Null when it can be, and for a folder.
+    """
+    retrieval_fee: bool = Field(..., alias="retrievalFee")
+    """
+    Reading the file costs the bucket's owner a retrieval fee, as archived storage does
+    """
+    already_in_library: bool = Field(..., alias="alreadyInLibrary")
+    """
+    The file declares the SHA-256 of a file already in the organization's Library. A hint: an import still hashes the bytes it copies.
+    """
+
+
+class BucketEntryList(BaseModel):
+    data: list[BucketEntry]
+    next_cursor: str | None = Field(..., alias="nextCursor")
+    """
+    Send as cursor, with the same filters, for the next page; null on the last
+    """
+
+
+class BucketImportFile(BaseModel):
+    path: str
+    status: Literal["imported", "exists", "failed", "not_started"] | str
+    """
+    imported: a new asset; exists: the project already held these bytes, and assetId is that asset; failed: see error; not_started: the request ran out of time first, so send the path again
+    """
+    asset_id: str | None = Field(..., alias="assetId")
+    name: str | None
+    """
+    The asset's name
+    """
+    error: str | None
+
+
+class BucketImportFolder(BaseModel):
+    id: str
+    filed_asset_ids: list[str] = Field(..., alias="filedAssetIds")
+    error: str | None
+    """
+    Why the assets couldn't be added; the import stands
+    """
+
+
+class BucketImport(BaseModel):
+    project_id: str = Field(..., alias="projectId")
+    files: list[BucketImportFile]
+    """
+    One outcome for each path, in the order sent
+    """
+    folder: BucketImportFolder | None
+    """
+    The folder the assets were added to, when folderId was sent and a file imported
+    """
+
+
+class BucketExport(BaseModel):
+    status: Literal["exported", "exists"] | str
+    """
+    The asset's file. exported: a new file; exists: a file was already at that path, and it was left as it is
+    """
+    path: str
+    """
+    The file's path. Relative to the connection: empty for its top folder, a folder ends in `/`, a file doesn't.
+    """
+    sidecar: Literal["exported", "exists", "failed"] | str | None
+    """
+    The metadata file beside a generation, when its project writes metadata sidecars; null otherwise
+    """
+    sidecar_error: str | None = Field(..., alias="sidecarError")
+
+
 class ErrorDetails(BaseModel):
     model_config = ConfigDict(
         extra="allow",
