@@ -99,8 +99,8 @@ class BucketConnections:
         /,
         **options: Unpack[PostRequestOptions],
     ) -> BucketExport:
-        """Writes one asset into a folder of a connection, as a file named after the asset and
-        its ID. It never overwrites or deletes: if a file is already at that path, `status` is
+        """Writes one asset into a folder of a connection, as a file with the asset's download
+        name. It never overwrites or deletes: if a file is already at that path, `status` is
         `exists` and the file is left as it is. When the asset's project writes metadata
         sidecars, a generation also gets a JSON file beside it, reported in `sidecar`.
         Exporting charges nothing."""
@@ -186,8 +186,8 @@ class AsyncBucketConnections:
         /,
         **options: Unpack[PostRequestOptions],
     ) -> BucketExport:
-        """Writes one asset into a folder of a connection, as a file named after the asset and
-        its ID. It never overwrites or deletes: if a file is already at that path, `status` is
+        """Writes one asset into a folder of a connection, as a file with the asset's download
+        name. It never overwrites or deletes: if a file is already at that path, `status` is
         `exists` and the file is left as it is. When the asset's project writes metadata
         sidecars, a generation also gets a JSON file beside it, reported in `sidecar`.
         Exporting charges nothing."""

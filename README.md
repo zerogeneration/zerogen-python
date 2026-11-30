@@ -430,8 +430,8 @@ tiles = [
 ```
 
 `image96_url` and `image512_url` are WebP images up to 96 and 512 pixels wide.
-`video_url` is a silent WebM clip of a video's first six seconds; it's `None`
-for other assets and until the clip is made. `preview` itself is `None` until
+`video_url` is the whole video as WebM with sound, up to 854×480 and never
+larger than the original; it's `None` for other assets and until it's made. `preview` itself is `None` until
 the images are made, which can take up to about 15 minutes after a run, and for
 assets with none, such as audio.
 

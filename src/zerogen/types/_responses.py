@@ -501,7 +501,7 @@ class AssetPreview(BaseModel):
     """
     video_url: str | None = Field(..., alias="videoUrl")
     """
-    For a video, a silent WebM clip of its first six seconds, up to 854×480; null for other assets and until it's made
+    For a video, the whole video as WebM with sound, up to 854×480 and never larger than the original; null for other assets and until it's made
     """
     expires_at: datetime = Field(..., alias="expiresAt")
     """
