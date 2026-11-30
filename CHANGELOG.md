@@ -28,6 +28,8 @@ models need the fields the API added for this release, so 0.4's
   export assets to them, with the `external:import` and `external:export`
   scopes.
 - `runs.create` takes `layers`, for image-to-layers models.
+- A video's preview `video_url` is the whole video with sound, no longer a
+  silent six-second clip.
 - Types from the current API, including new models.
 
 ## 0.4.0
