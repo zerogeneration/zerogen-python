@@ -31,6 +31,7 @@ COMPOSITE = {
     "runs.download_output",
     "runs.download_output_to",
     "uploads.upload",
+    "uploads.resume",
     "assets.download",
     "assets.download_to",
     "assets.transform_and_wait",
@@ -41,7 +42,11 @@ WAITS = {"wait", "poll"}
 """Arguments that send `Prefer: wait`."""
 CLIENT_SIDE = {"on_update", "cancel"}
 """Arguments that change only what the client does, not what it sends."""
-SYNC_ONLY = {"runs.wait_for": {"cancel"}}
+SYNC_ONLY = {
+    "runs.wait_for": {"cancel"},
+    "uploads.upload": {"cancel"},
+    "uploads.resume": {"cancel"},
+}
 """Arguments only `ZeroGen` takes, because an `AsyncZeroGen` task can be cancelled."""
 UNTYPED = {"models.list operation"}
 """Arguments the spec gives an enum that the method takes as any string, because the enum

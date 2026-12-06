@@ -33,11 +33,18 @@ uploads and downloads on top of the types generated from it.
   Retries follow the error's `retryable` and `Retry-After`; keep it that way.
 - Signed storage URLs, for uploads and downloads, go through the client's
   `_storage` method, which sends only the headers storage needs (never the API
-  key or any caller or client headers), follows no redirect, and keeps the
-  URL's signed query out of httpx's request log. A storage error quotes only
-  the S3 error's `Code` and `Message`, since the rest of its body can echo the
-  signature. A signed URL is a credential, so never put one in an error message
-  or a log.
+  key, a sign-in's token, or any caller or client headers), follows no redirect,
+  and keeps the URL's signed query out of httpx's request log. A storage error
+  quotes only the S3 error's `Code` and `Message`, since the rest of its body
+  can echo the signature. A signed URL is a credential, so never put one in an
+  error message or a log.
+- `uploads.upload` and `resume` must leave no work running when they stop: an
+  async part runs in the upload's task group, and a sync part runs in a worker
+  the upload joins before it returns or raises. Until
+  zerogeneration/platform#1581 is in production, uploads also work with the API
+  before it, which completes at once, sends no `error`, and answers 404 for a
+  new target, which ends the upload; `NOT_YET_SENT` in `scripts/generate.py`
+  keeps that field optional. Remove it once #1581 is live.
 - Tests use a scripted httpx transport (`tests/fakes.py`) and never call the
   API.
 - The library supports Python 3.10 and later. Before you commit, run

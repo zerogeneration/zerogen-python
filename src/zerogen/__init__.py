@@ -2,7 +2,14 @@
 
 from . import types
 from ._client import AsyncZeroGen, ZeroGen
-from ._errors import ErrorReason, WaitCancelledError, ZeroGenConnectionError, ZeroGenError
+from ._errors import (
+    ErrorReason,
+    UploadCancelledError,
+    UploadFailedError,
+    WaitCancelledError,
+    ZeroGenConnectionError,
+    ZeroGenError,
+)
 from ._login import (
     DeviceLogin,
     FileTokenStore,
@@ -21,7 +28,14 @@ from .resources._downloads import Download, DownloadDestination, DownloadInfo, S
 from .resources.assets import AudioRecipe, FrameRecipe, ImageRecipe, TransformRecipe, VideoRecipe
 from .resources.luts import Lut
 from .resources.runs import RunStatus, has_ended
-from .resources.uploads import ReadyUpload, UploadSource
+from .resources.uploads import (
+    ReadyUpload,
+    UploadPart,
+    UploadPartsTarget,
+    UploadSingleTarget,
+    UploadSource,
+    UploadTarget,
+)
 
 __all__ = [
     "AsyncPage",
@@ -47,7 +61,13 @@ __all__ = [
     "SavedDownload",
     "TokenStore",
     "TransformRecipe",
+    "UploadCancelledError",
+    "UploadFailedError",
+    "UploadPart",
+    "UploadPartsTarget",
+    "UploadSingleTarget",
     "UploadSource",
+    "UploadTarget",
     "VideoRecipe",
     "WaitCancelledError",
     "ZeroGen",

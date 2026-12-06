@@ -365,6 +365,37 @@ class UploadUpload(BaseModel):
     url: str
     headers: dict[str, str]
     expires_at: datetime = Field(..., alias="expiresAt")
+    """
+    Start every PUT before this time. Request a new target with POST /v1/uploads/{uploadId}/target if it passes.
+    """
+
+
+class UploadUpload1Part(BaseModel):
+    part_number: int = Field(..., alias="partNumber")
+    offset_bytes: int = Field(..., alias="offsetBytes")
+    size_bytes: int = Field(..., alias="sizeBytes")
+    url: str
+
+
+class UploadUpload1(BaseModel):
+    method: Literal["PUT"] | str
+    part_size_bytes: int = Field(..., alias="partSizeBytes")
+    """
+    The size of every part but the last, which holds the rest of the file
+    """
+    part_count: int = Field(..., alias="partCount")
+    """
+    How many parts the file is sent in
+    """
+    parts: list[UploadUpload1Part]
+    """
+    The parts still to send: PUT each part's sizeBytes bytes, read from offsetBytes in the file, to its url. Parts can go in any order and at once. Sending a part again replaces it.
+    """
+    headers: dict[str, str]
+    expires_at: datetime = Field(..., alias="expiresAt")
+    """
+    Start every PUT before this time. Request a new target with POST /v1/uploads/{uploadId}/target if it passes.
+    """
 
 
 class UploadFolder(BaseModel):
@@ -373,34 +404,6 @@ class UploadFolder(BaseModel):
     error: str | None
     """
     Why it wasn't added; null once it was
-    """
-
-
-class Upload(BaseModel):
-    id: str
-    """
-    The upload's ID, which completes it
-    """
-    project_id: str = Field(..., alias="projectId")
-    run_id: str | None = Field(..., alias="runId")
-    """
-    The declared upload's run, or null when none was created
-    """
-    status: Literal["upload_required", "ready"] | str
-    """
-    upload_required: PUT the bytes, then complete; ready: the asset can be used
-    """
-    input_asset_id: str | None = Field(..., alias="inputAssetId")
-    """
-    Once ready, the Library asset to send as a run input; an identical file already in the project is reused
-    """
-    upload: UploadUpload | None
-    """
-    Where to PUT the file's exact bytes, with these headers, before expiresAt
-    """
-    folder: UploadFolder | None
-    """
-    Whether the asset was added to the folder named at create, answered when the upload becomes ready; null when no folder was named, before then, and on a later read
     """
 
 
@@ -1384,6 +1387,38 @@ class RunList(BaseModel):
     next_cursor: str | None = Field(..., alias="nextCursor")
     """
     Pass as cursor for the next page of runs; null on the last page
+    """
+
+
+class Upload(BaseModel):
+    id: str
+    """
+    The upload's ID, which completes it
+    """
+    project_id: str = Field(..., alias="projectId")
+    run_id: str | None = Field(..., alias="runId")
+    """
+    The declared upload's run, or null when none was created
+    """
+    status: Literal["upload_required", "processing", "ready", "failed"] | str
+    """
+    upload_required: send the bytes, then complete; processing: completing; ready: the asset can be used; failed: see error, then upload the file again
+    """
+    input_asset_id: str | None = Field(..., alias="inputAssetId")
+    """
+    Once ready, the Library asset to send as a run input; an identical file already in the project is reused
+    """
+    upload: UploadUpload | UploadUpload1 | None
+    """
+    Where to send the file's bytes: one PUT, or one PUT per part for a file larger than 64 MiB. Only creating the upload and requesting a target return it.
+    """
+    error: Error | None = None
+    """
+    Why the upload failed, once status is failed; otherwise null
+    """
+    folder: UploadFolder | None
+    """
+    Whether the asset was added to the folder named at create, once the upload is ready; null when no folder was named and before then
     """
 
 

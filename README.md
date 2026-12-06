@@ -175,6 +175,57 @@ seek. It takes the media type from the filename's extension, or from
 `mime_type`. It sends the file's SHA-256 digest, so a file the project
 already has is reused instead of uploaded again.
 
+## Large uploads
+
+`upload` sends a file larger than 64 MiB in parts of 64 MiB, four at once by
+default, reading each from the file as it goes rather than loading the file into
+memory. Its parts go to storage without your API key or sign-in. It recovers on
+its own:
+
+- A part retries connection errors and storage errors that can pass, up to
+  `max_retries`.
+- When storage refuses a part with `403`, or its link is within 30 seconds of
+  expiring, it asks for a new link for the parts still missing. It keeps asking
+  while each round stores a part, and gives up after three rounds that store
+  none.
+- When completing reports missing parts, it sends them and completes again, up
+  to three times.
+- Once the bytes are stored, ZeroGen processes them into an asset, which takes
+  about two minutes for 5 GiB. `upload` waits until the upload is ready, and
+  raises `UploadFailedError`, a `ZeroGenError` with the upload's `error`, if it
+  fails. A failed upload can't be completed again, so upload the file again.
+
+An upload stays open for 24 hours. To finish one after your process stops
+partway, keep its ID from `on_created`, then send the rest with `resume`:
+
+```python
+upload = zerogen.uploads.upload(
+    "cut.mov",
+    part_concurrency=8,
+    on_created=lambda created: save_upload_id(created.id),
+)
+
+# After a crash, with the same file:
+upload = zerogen.uploads.resume(saved_upload_id, "cut.mov")
+```
+
+`resume` sends only the parts the upload is missing, then completes it and
+waits. It doesn't declare provenance: send the declaration when you create the
+upload.
+
+To stop an upload with `AsyncZeroGen`, cancel its task: every part in flight
+stops with it, and no thread is left running. With `ZeroGen`, pass a
+`threading.Event` as `cancel`. When it's set, `upload` and `resume` stop each
+part in flight at its next mebibyte and raise `UploadCancelledError` with the
+`upload_id` to resume. Each part waits on each step of its transfer for up to
+`timeout`, 120 seconds by default.
+
+For your own flow, `uploads.create`, `reissue_target`,
+`complete(upload_id, wait=...)` and `get(upload_id, wait=...)` are the API's own
+steps. `reissue_target` returns a target for only the parts still missing: an
+`UploadSingleTarget` or an `UploadPartsTarget` of `UploadPart` items, together
+`UploadTarget`.
+
 ## Transforms
 
 A transform makes a free Derived copy of an asset from a recipe: a frame from a
@@ -426,7 +477,8 @@ The `filename` is untrusted content, so don't use it as a path yourself.
 Windows refuses. When a file in the directory already has that name, it adds a
 number, as in `lighthouse (1).png`, rather than overwrite the file.
 
-Each call reads a new signed link and sends it to storage without your API key.
+Each call reads a new signed link and sends it to storage without your API key
+or sign-in.
 When storage refuses a link as expired, it reads a new one and tries once more.
 An error from storage quotes only its code and message, never the rest of its
 response, which can echo the link. To hand the link to something else, read it

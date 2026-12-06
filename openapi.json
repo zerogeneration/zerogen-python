@@ -1177,7 +1177,7 @@
           "Uploads"
         ],
         "summary": "Create an upload",
-        "description": "Starts an upload into the Library. PUT the file's exact bytes to the returned target, then complete the upload. With `sha256`, an identical file already in the project comes back ready, with nothing to send. The JSON request body is limited to 512 KiB; a workflow is limited to 256 KiB serialized UTF-8.\n\nNeeds the `uploads:create` scope.",
+        "description": "Starts an upload into the Library. Send the file's exact bytes to the returned target, in one PUT or, for a file larger than 64 MiB, one PUT per part, then complete the upload. With `sha256`, an identical file already in the project comes back ready, with nothing to send. A retry with the same `Idempotency-Key` returns the upload as it is now, with a freshly signed target while it still waits for bytes. The JSON request body is limited to 512 KiB; a workflow is limited to 256 KiB serialized UTF-8.\n\nNeeds the `uploads:create` scope.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1230,7 +1230,7 @@
             }
           },
           "201": {
-            "description": "PUT the bytes, then complete.",
+            "description": "Send the bytes, then complete.",
             "headers": {
               "Request-Id": {
                 "$ref": "#/components/headers/Request-Id"
@@ -1299,7 +1299,7 @@
           "Uploads"
         ],
         "summary": "Read an upload",
-        "description": "One of the caller's uploads and, once ready, its Library asset.\n\nNeeds the `uploads:create` scope.",
+        "description": "One of the caller's uploads: whether it waits for bytes, is processing, is ready with its Library asset, or failed with the reason. It never carries a target; request one with `POST /uploads/{uploadId}/target`. Send `Prefer: wait=N` to hold the response while it processes.\n\nNeeds the `uploads:create` scope.",
         "parameters": [
           {
             "name": "uploadId",
@@ -1312,6 +1312,9 @@
           },
           {
             "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "$ref": "#/components/parameters/Prefer"
           }
         ],
         "responses": {
@@ -1329,6 +1332,36 @@
               },
               "RateLimit-Reset": {
                 "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Preference-Applied": {
+                "$ref": "#/components/headers/Preference-Applied"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Upload"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "With `Prefer: wait`, the upload was still processing when the wait ran out.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Preference-Applied": {
+                "$ref": "#/components/headers/Preference-Applied"
               }
             },
             "content": {
@@ -1363,14 +1396,14 @@
         }
       }
     },
-    "/uploads/{uploadId}/complete": {
+    "/uploads/{uploadId}/target": {
       "post": {
-        "operationId": "completeUpload",
+        "operationId": "reissueUploadTarget",
         "tags": [
           "Uploads"
         ],
-        "summary": "Complete an upload",
-        "description": "Checks the uploaded bytes and makes them a Library asset to use as a run input. Completing again returns the same asset. Takes no body.\n\nNeeds the `uploads:create` scope.",
+        "summary": "Request a new upload target",
+        "description": "Signs a pending upload's target again: after `expiresAt` passes, or to resume a transfer. A single-file upload gets a fresh PUT. An upload in parts gets a PUT for each part not yet stored at its full size, so a resumed transfer sends only what is missing; parts already stored are kept. An upload that no longer waits for bytes returns `409 invalid_state`. Takes no body.\n\nNeeds the `uploads:create` scope.",
         "parameters": [
           {
             "name": "uploadId",
@@ -1390,7 +1423,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The ready upload.",
+            "description": "The upload with its new target.",
             "headers": {
               "Request-Id": {
                 "$ref": "#/components/headers/Request-Id"
@@ -1406,6 +1439,128 @@
               },
               "Idempotent-Replayed": {
                 "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Upload"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/uploads/{uploadId}/complete": {
+      "post": {
+        "operationId": "completeUpload",
+        "tags": [
+          "Uploads"
+        ],
+        "summary": "Complete an upload",
+        "description": "Checks that the bytes are stored, assembling an upload's parts, and answers `processing` while ZeroGen makes them a Library asset to use as a run input. Read the upload until it is `ready` or `failed`, or send `Prefer: wait=N` to hold the response. Missing or wrong-sized parts return `400 validation_failed` with `details.missingParts`, and the upload keeps waiting for them. Completing again is safe: it returns the upload as it stands, and restarts a completion that stopped. Takes no body.\n\nNeeds the `uploads:create` scope.",
+        "parameters": [
+          {
+            "name": "uploadId",
+            "in": "path",
+            "required": true,
+            "description": "The upload's ID, as create returned it",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/Prefer"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The upload is ready or failed.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              },
+              "Preference-Applied": {
+                "$ref": "#/components/headers/Preference-Applied"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Upload"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The upload is processing.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              },
+              "Preference-Applied": {
+                "$ref": "#/components/headers/Preference-Applied"
               }
             },
             "content": {
@@ -6330,7 +6485,7 @@
         "name": "Prefer",
         "in": "header",
         "required": false,
-        "description": "wait=N holds the response up to N seconds (at most 60) until the run ends.",
+        "description": "wait=N holds the response up to N seconds (at most 60) until the run ends, or until the upload is ready or failed.",
         "schema": {
           "type": "string",
           "pattern": "^wait=\\d+$",
@@ -6525,7 +6680,7 @@
         }
       },
       "Conflict": {
-        "description": "idempotency_conflict: the Idempotency-Key was used for a different request. idempotency_in_progress: the first request with this key hasn't finished. invalid_state: the request can't go ahead as things stand, such as a run that needs a person's approval in ZeroGen, an upload that can't take a declaration, or a naming preset that changed since it was read. version_conflict: the resource isn't at the version the request expected; details.currentVersion says which it is.",
+        "description": "idempotency_conflict: the Idempotency-Key was used for a different request. idempotency_in_progress: the first request with this key hasn't finished. invalid_state: the request can't go ahead as things stand, such as a run that needs a person's approval in ZeroGen, an upload that can't take a declaration or a new target, or a naming preset that changed since it was read. version_conflict: the resource isn't at the version the request expected; details.currentVersion says which it is.",
         "headers": {
           "Request-Id": {
             "$ref": "#/components/headers/Request-Id"
@@ -10286,14 +10441,16 @@
                 "type": "string",
                 "enum": [
                   "upload_required",
-                  "ready"
+                  "processing",
+                  "ready",
+                  "failed"
                 ]
               },
               {
                 "type": "string"
               }
             ],
-            "description": "upload_required: PUT the bytes, then complete; ready: the asset can be used"
+            "description": "upload_required: send the bytes, then complete; processing: completing; ready: the asset can be used; failed: see error, then upload the file again"
           },
           "inputAssetId": {
             "description": "Once ready, the Library asset to send as a run input; an identical file already in the project is reused",
@@ -10333,7 +10490,8 @@
                   "expiresAt": {
                     "type": "string",
                     "format": "date-time",
-                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "description": "Start every PUT before this time. Request a new target with POST /v1/uploads/{uploadId}/target if it passes."
                   }
                 },
                 "required": [
@@ -10341,13 +10499,110 @@
                   "url",
                   "headers",
                   "expiresAt"
-                ]
+                ],
+                "description": "PUT the file's exact bytes to url, with these headers"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "method": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "const": "PUT"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "partSizeBytes": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "The size of every part but the last, which holds the rest of the file"
+                  },
+                  "partCount": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "How many parts the file is sent in"
+                  },
+                  "parts": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "partNumber": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "offsetBytes": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "sizeBytes": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "partNumber",
+                        "offsetBytes",
+                        "sizeBytes",
+                        "url"
+                      ]
+                    },
+                    "description": "The parts still to send: PUT each part's sizeBytes bytes, read from offsetBytes in the file, to its url. Parts can go in any order and at once. Sending a part again replaces it."
+                  },
+                  "headers": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "expiresAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "description": "Start every PUT before this time. Request a new target with POST /v1/uploads/{uploadId}/target if it passes."
+                  }
+                },
+                "required": [
+                  "method",
+                  "partSizeBytes",
+                  "partCount",
+                  "parts",
+                  "headers",
+                  "expiresAt"
+                ],
+                "description": "PUT each part with these headers"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "Where to PUT the file's exact bytes, with these headers, before expiresAt"
+            "description": "Where to send the file's bytes: one PUT, or one PUT per part for a file larger than 64 MiB. Only creating the upload and requesting a target return it."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Error"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the upload failed, once status is failed; otherwise null"
           },
           "folder": {
             "anyOf": [
@@ -10378,7 +10633,7 @@
                 "type": "null"
               }
             ],
-            "description": "Whether the asset was added to the folder named at create, answered when the upload becomes ready; null when no folder was named, before then, and on a later read"
+            "description": "Whether the asset was added to the folder named at create, once the upload is ready; null when no folder was named and before then"
           }
         },
         "required": [
@@ -10388,6 +10643,7 @@
           "status",
           "inputAssetId",
           "upload",
+          "error",
           "folder"
         ]
       },
