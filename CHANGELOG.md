@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.6.0rc1
+
+A pre-release, for building against ZeroGen's staging API before Sign in with
+ZeroGen reaches production. Install it by its version,
+`pip install zerogen==0.6.0rc1`. It doesn't yet know ZeroGen's own apps, so
+signing in takes the client ID ZeroGen gives you as `client_id`
+(`--client-id` for `zerogen login`), and the staging API's address as
+`base_url` or `ZEROGEN_BASE_URL`.
 
 This release needs the API's Sign in with ZeroGen contract: `me()` reads the
 new `app` and `organizations` fields, so it can't read an older deployment of
