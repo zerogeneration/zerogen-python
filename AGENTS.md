@@ -65,4 +65,6 @@ Maintainers publish releases:
    Merge the change.
 2. Publish a GitHub release whose tag is `v` plus the version, such as
    `v0.2.0`. The `Release` workflow checks the tag, runs the checks, builds the
-   package, and publishes it to PyPI through trusted publishing.
+   package, and publishes it to PyPI through trusted publishing. pip installs
+   a pre-release, such as `0.6.0rc1`, only when asked for it; mark its GitHub
+   release as a pre-release.
