@@ -8,6 +8,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl
 
+import anyio
+import anyio.to_thread
 import httpx
 import pytest
 from conftest import MakeClient
@@ -510,3 +512,61 @@ def test_keeps_no_access_token_in_the_keychain(
 def test_the_command_signs_out(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["logout"]) == 0
     assert capsys.readouterr().out == "Not signed in.\n"
+
+
+def test_sends_a_sign_in_only_to_the_api_address_it_was_made_for(
+    make_client: MakeClient, monkeypatch: pytest.MonkeyPatch, clock: Clock, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("ZEROGEN_BASE_URL", "https://other.example/v1")
+    store = signed_in(tmp_path / "login.json", clock, expires_in=0)
+    before = store.load()
+    zerogen, calls = make_client(token_store=store)
+    error = raises(LoginError, zerogen.me)
+    assert error.code == "login_ended"
+    assert error.message == (
+        f"The stored sign-in is for {API}, not https://other.example/v1. "
+        "Sign in to https://other.example/v1."
+    )
+    # Nothing went out, not even a refresh, and the sign-in stays for its own address.
+    assert calls == []
+    assert store.load() == before
+
+
+def test_waits_as_long_as_the_sign_in_servers_retry_after(clock: Clock) -> None:
+    def limited(seconds: int) -> httpx.Response:
+        return json_response({"error": "rate_limited"}, 429, headers={"Retry-After": str(seconds)})
+
+    fake = Fake(
+        [limited(10), json_response(RESOURCE), json_response(SERVER), json_response(DEVICE)]
+    )
+    start_login(client_id="client_1", http_client=http(fake))
+    assert clock.sleeps == [10]
+
+    clock.sleeps.clear()
+    fake = Fake([json_response(RESOURCE), json_response(SERVER), limited(61)])
+    error = raises(LoginError, lambda: start_login(client_id="client_1", http_client=http(fake)))
+    assert error.code == "login_failed"
+    assert clock.sleeps == []
+    assert len(fake.calls) == 3
+
+
+def test_waiting_for_a_refresh_holds_one_worker_thread_per_client(
+    clock: Clock, tmp_path: Path
+) -> None:
+    store = signed_in(tmp_path / "login.json", clock, expires_in=0)
+    fake = Fake([tokens("a2", "r2"), *(json_response(ME) for _ in range(5))])
+
+    async def main() -> None:
+        # Fewer worker threads than requests waiting for the refresh.
+        anyio.to_thread.current_default_thread_limiter().total_tokens = 2
+        zerogen = AsyncZeroGen(
+            token_store=store,
+            http_client=httpx.AsyncClient(transport=httpx.MockTransport(fake.handle)),
+        )
+        with anyio.fail_after(10):
+            async with anyio.create_task_group() as group:
+                for _ in range(5):
+                    group.start_soon(zerogen.me)
+
+    anyio.run(main)
+    assert [call.url for call in fake.calls].count(TOKEN) == 1

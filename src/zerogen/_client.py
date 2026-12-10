@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import logging
-import math
 import os
 import random
 import time
@@ -20,6 +19,7 @@ from ._errors import ZeroGenConnectionError, ZeroGenError, storage_error
 from ._login import Login, TokenStore, default_token_store
 from ._options import PostRequestOptions, RequestOptions
 from ._pagination import AsyncPage, AsyncPaginator, Page
+from ._retry import RETRY_AFTER_MAX_SECONDS, retry_after
 from ._version import __version__
 from .resources.assets import Assets, AsyncAssets
 from .resources.attachments import AsyncAttachments, Attachments
@@ -36,7 +36,6 @@ from .resources.uploads import AsyncUploads, Uploads
 from .types import Balance, Me
 
 DEFAULT_BASE_URL = "https://api.zerogen.com/v1"
-RETRY_AFTER_MAX_SECONDS = 60.0
 
 Result = TypeVar("Result")
 Item = TypeVar("Item")
@@ -96,7 +95,7 @@ class _BaseClient:
                     "Pass api_key, set the ZEROGEN_API_KEY environment variable, or sign in "
                     "with `zerogen login`."
                 )
-            self._login = Login(store)
+            self._login = Login(store, self.base_url)
         self._organization = organization
         self.timeout = timeout
         self.max_retries = max_retries
@@ -652,11 +651,8 @@ def _backoff(attempt: int) -> float:
 def _retry_delay(headers: httpx.Headers, attempt: int) -> float | None:
     """How long to wait before retrying: `Retry-After` when the response sets it, or no retry
     past a minute."""
-    try:
-        seconds = float(headers.get("retry-after", "nan"))
-    except ValueError:
-        seconds = math.nan
-    if not math.isfinite(seconds) or seconds < 0:
+    seconds = retry_after(headers)
+    if seconds is None:
         return _backoff(attempt)
     return seconds if seconds <= RETRY_AFTER_MAX_SECONDS else None
 

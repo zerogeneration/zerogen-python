@@ -21,6 +21,7 @@ import anyio.to_thread
 import httpx
 
 from ._errors import ZeroGenConnectionError
+from ._retry import RETRY_AFTER_MAX_SECONDS, retry_after
 
 if TYPE_CHECKING:
     from .types import Me
@@ -59,7 +60,8 @@ class LoginError(Exception):
     `code` is stable: `login_unavailable` (the API address offers no sign-in for this app),
     `access_denied`, `expired_token` (the code expired before anyone confirmed it),
     `login_failed` (the sign-in server refused for another reason), `login_ended` (the stored
-    sign-in was signed out or can't be read; sign in again) and `logout_incomplete`.
+    sign-in was signed out, can't be read, or is for another API address; sign in again) and
+    `logout_incomplete`.
     """
 
     code: str
@@ -402,9 +404,14 @@ class Login:
     """A stored sign-in that a client sends as its credential. It refreshes the access token
     before it expires, and when the API refuses it, one process at a time."""
 
-    def __init__(self, store: TokenStore) -> None:
+    def __init__(self, store: TokenStore, resource: str) -> None:
+        """`resource` is the client's API address, the only one its sign-in may be for."""
         self.store = store
+        self._resource = resource
         self._tokens: _Tokens | None = None
+        # One task at a time waits for the store's lock in a worker thread, so waiters can't
+        # take every thread that the task holding the lock needs to finish.
+        self._waiting = anyio.Lock()
 
     def token(self, http: httpx.Client, stale: str | None = None) -> str:
         """A current access token other than `stale`, refreshing it when needed."""
@@ -423,18 +430,22 @@ class Login:
         current = self._current(stale)
         if current is not None:
             return current
-        lock = self.store.lock()
-        await anyio.to_thread.run_sync(lock.__enter__)
-        try:
-            tokens = await anyio.to_thread.run_sync(self._reload)
+        async with self._waiting:
             current = self._current(stale)
             if current is not None:
                 return current
-            response = await _post_async(http, tokens.token_endpoint, tokens.refresh_form())
-            return await anyio.to_thread.run_sync(self._save, tokens, response)
-        finally:
-            with anyio.CancelScope(shield=True):
-                await anyio.to_thread.run_sync(lock.__exit__, None, None, None)
+            lock = self.store.lock()
+            await anyio.to_thread.run_sync(lock.__enter__)
+            try:
+                tokens = await anyio.to_thread.run_sync(self._reload)
+                current = self._current(stale)
+                if current is not None:
+                    return current
+                response = await _post_async(http, tokens.token_endpoint, tokens.refresh_form())
+                return await anyio.to_thread.run_sync(self._save, tokens, response)
+            finally:
+                with anyio.CancelScope(shield=True):
+                    await anyio.to_thread.run_sync(lock.__exit__, None, None, None)
 
     def _current(self, stale: str | None) -> str | None:
         token = self._tokens.fresh() if self._tokens is not None else None
@@ -445,8 +456,17 @@ class Login:
         if stored is None:
             self._tokens = None
             raise _ended()
-        self._tokens = _Tokens.parse(stored)
-        return self._tokens
+        tokens = _Tokens.parse(stored)
+        # A sign-in names the address it was made for, and its tokens go only there.
+        if tokens.resource != self._resource:
+            self._tokens = None
+            raise LoginError(
+                f"The stored sign-in is for {tokens.resource}, not {self._resource}. "
+                f"Sign in to {self._resource}.",
+                code="login_ended",
+            )
+        self._tokens = tokens
+        return tokens
 
     def _save(self, tokens: _Tokens, response: httpx.Response) -> str:
         try:
@@ -627,13 +647,19 @@ async def _post_async(http: httpx.AsyncClient, url: str, form: Mapping[str, str]
         else:
             if not _retryable(response) or attempt == _ATTEMPTS - 1:
                 return response
+            wait = _wait(response, attempt)
+            if wait is None:
+                return response
+            await anyio.sleep(wait)
+            continue
         await anyio.sleep(_backoff(attempt))
     raise AssertionError("unreachable")
 
 
 def _send(http: httpx.Client, request: httpx.Request) -> httpx.Response:
     """Sends `request` with none of `http`'s own headers, cookies or auth, which belong to the
-    caller's requests and not to the sign-in server, retrying connection errors and 5xx."""
+    caller's requests and not to the sign-in server, retrying connection errors, 429 and 5xx. A
+    retry waits as long as `Retry-After` asks, and none follows a longer wait than a minute."""
     for attempt in range(_ATTEMPTS):
         try:
             response = http.send(request, auth=None, follow_redirects=False)
@@ -644,6 +670,11 @@ def _send(http: httpx.Client, request: httpx.Request) -> httpx.Response:
         else:
             if not _retryable(response) or attempt == _ATTEMPTS - 1:
                 return response
+            wait = _wait(response, attempt)
+            if wait is None:
+                return response
+            _sleep(wait)
+            continue
         _sleep(_backoff(attempt))
     raise AssertionError("unreachable")
 
@@ -664,6 +695,14 @@ def _retryable(response: httpx.Response) -> bool:
 
 def _backoff(attempt: int) -> float:
     return min(8.0, 0.5 * 2**attempt)
+
+
+def _wait(response: httpx.Response, attempt: int) -> float | None:
+    """How long to wait before retrying `response`: its `Retry-After`, or none past a minute."""
+    seconds = retry_after(response.headers)
+    if seconds is None:
+        return _backoff(attempt)
+    return seconds if seconds <= RETRY_AFTER_MAX_SECONDS else None
 
 
 def _json(response: httpx.Response) -> dict[str, Any]:
