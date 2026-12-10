@@ -17,6 +17,7 @@ import httpx
 from typing_extensions import Self, Unpack
 
 from ._errors import ZeroGenConnectionError, ZeroGenError, storage_error
+from ._login import Login, TokenStore, default_token_store
 from ._options import PostRequestOptions, RequestOptions
 from ._pagination import AsyncPage, AsyncPaginator, Page
 from ._version import __version__
@@ -75,18 +76,28 @@ class _BaseClient:
         self,
         *,
         api_key: str | None,
+        token_store: TokenStore | None,
+        organization: str | None,
         base_url: str | None,
         timeout: float,
         max_retries: int,
         default_headers: Mapping[str, str] | None,
         user_agent: str | None,
     ) -> None:
-        api_key = api_key if api_key is not None else _env("ZEROGEN_API_KEY")
-        if not api_key:
-            raise ValueError("Pass api_key or set the ZEROGEN_API_KEY environment variable.")
-        self._api_key = api_key
-        base_url = base_url if base_url is not None else _env("ZEROGEN_BASE_URL")
-        self.base_url = (base_url if base_url is not None else DEFAULT_BASE_URL).rstrip("/")
+        if api_key is not None and token_store is not None:
+            raise ValueError("Pass api_key or token_store, not both.")
+        self.base_url = resolve_base_url(base_url)
+        self._api_key = api_key or (None if token_store is not None else _env("ZEROGEN_API_KEY"))
+        self._login: Login | None = None
+        if not self._api_key:
+            store = token_store if token_store is not None else default_token_store(self.base_url)
+            if store.load() is None:
+                raise ValueError(
+                    "Pass api_key, set the ZEROGEN_API_KEY environment variable, or sign in "
+                    "with `zerogen login`."
+                )
+            self._login = Login(store)
+        self._organization = organization
         self.timeout = timeout
         self.max_retries = max_retries
         self._default_headers = dict(default_headers or {})
@@ -103,8 +114,9 @@ class _BaseClient:
     ) -> _Prepared:
         headers = httpx.Headers({"Accept": "application/json", "User-Agent": self._user_agent})
         headers.update(self._default_headers)
+        if self._organization is not None:
+            headers["ZeroGen-Organization"] = self._organization
         headers.update(options.get("headers") or {})
-        headers["Authorization"] = f"Bearer {self._api_key}"
         content = None
         if body is not None:
             headers["Content-Type"] = "application/json"
@@ -128,6 +140,16 @@ class _BaseClient:
             max_retries=options.get("max_retries", self.max_retries),
         )
 
+    def _signed_in(self) -> Login:
+        if self._login is None:
+            raise AssertionError("A client with an API key has no sign-in.")
+        return self._login
+
+    def _refreshes(self, error: ZeroGenError, stale: str | None) -> bool:
+        """Whether to refresh a refused access token and retry once: one that expired early
+        or was revoked can be replaced by a refresh. A retry keeps the Idempotency-Key."""
+        return self._login is not None and error.code == "invalid_token" and stale is None
+
 
 class ZeroGen(_BaseClient):
     """A client for the ZeroGen API."""
@@ -149,6 +171,8 @@ class ZeroGen(_BaseClient):
         self,
         *,
         api_key: str | None = None,
+        token_store: TokenStore | None = None,
+        organization: str | None = None,
         base_url: str | None = None,
         timeout: float = 120.0,
         max_retries: int = 2,
@@ -159,7 +183,13 @@ class ZeroGen(_BaseClient):
         """Creates a client.
 
         Args:
-            api_key: Defaults to the `ZEROGEN_API_KEY` environment variable.
+            api_key: Defaults to the `ZEROGEN_API_KEY` environment variable, then the sign-in
+                `zerogen login` stored for `base_url`.
+            token_store: A sign-in's store, such as a `FileTokenStore`, to send its access
+                token in place of an API key.
+            organization: The organization to act in, an ID from `me().organizations`, which
+                a sign-in may reach several of. Defaults to the API key's, or the one picked
+                when signing in.
             base_url: Defaults to the `ZEROGEN_BASE_URL` environment variable, then
                 `https://api.zerogen.com/v1`.
             timeout: Seconds httpx waits on each step of one attempt of a request. A request
@@ -172,6 +202,8 @@ class ZeroGen(_BaseClient):
         """
         super().__init__(
             api_key=api_key,
+            token_store=token_store,
+            organization=organization,
             base_url=base_url,
             timeout=timeout,
             max_retries=max_retries,
@@ -194,7 +226,7 @@ class ZeroGen(_BaseClient):
         self.bucket_connections = BucketConnections(self)
 
     def me(self, **options: Unpack[RequestOptions]) -> Me:
-        """The API key, the organization it belongs to, and what it can do."""
+        """The API key or signed-in app, the organization it acts in, and what it can do."""
         return self._request(Me.model_validate, "GET", "/me", options=options)
 
     def balance(
@@ -232,19 +264,30 @@ class ZeroGen(_BaseClient):
         options: RequestOptions,
     ) -> Result:
         prepared = self._prepare(method, path, query, body, wait, options)
-        response = self._send(
-            lambda: self._http.build_request(
-                method,
-                prepared.url,
-                params=prepared.params,
-                headers=prepared.headers,
-                content=prepared.content,
-                timeout=prepared.timeout,
-            ),
-            timeout=prepared.timeout,
-            max_retries=prepared.max_retries,
-        )
-        return cast_to(response.json())
+        token = self._api_key or self._signed_in().token(self._http)
+        stale: str | None = None
+        while True:
+            prepared.headers["Authorization"] = f"Bearer {token}"
+            try:
+                response = self._send(
+                    lambda: self._http.build_request(
+                        method,
+                        prepared.url,
+                        params=prepared.params,
+                        headers=prepared.headers,
+                        content=prepared.content,
+                        timeout=prepared.timeout,
+                    ),
+                    timeout=prepared.timeout,
+                    max_retries=prepared.max_retries,
+                )
+            except ZeroGenError as error:
+                if not self._refreshes(error, stale):
+                    raise
+                stale = token
+                token = self._signed_in().token(self._http, stale=stale)
+                continue
+            return cast_to(response.json())
 
     def _list(
         self,
@@ -345,6 +388,8 @@ class AsyncZeroGen(_BaseClient):
         self,
         *,
         api_key: str | None = None,
+        token_store: TokenStore | None = None,
+        organization: str | None = None,
         base_url: str | None = None,
         timeout: float = 120.0,
         max_retries: int = 2,
@@ -355,7 +400,13 @@ class AsyncZeroGen(_BaseClient):
         """Creates a client.
 
         Args:
-            api_key: Defaults to the `ZEROGEN_API_KEY` environment variable.
+            api_key: Defaults to the `ZEROGEN_API_KEY` environment variable, then the sign-in
+                `zerogen login` stored for `base_url`.
+            token_store: A sign-in's store, such as a `FileTokenStore`, to send its access
+                token in place of an API key.
+            organization: The organization to act in, an ID from `me().organizations`, which
+                a sign-in may reach several of. Defaults to the API key's, or the one picked
+                when signing in.
             base_url: Defaults to the `ZEROGEN_BASE_URL` environment variable, then
                 `https://api.zerogen.com/v1`.
             timeout: Seconds httpx waits on each step of one attempt of a request. A request
@@ -369,6 +420,8 @@ class AsyncZeroGen(_BaseClient):
         """
         super().__init__(
             api_key=api_key,
+            token_store=token_store,
+            organization=organization,
             base_url=base_url,
             timeout=timeout,
             max_retries=max_retries,
@@ -391,7 +444,7 @@ class AsyncZeroGen(_BaseClient):
         self.bucket_connections = AsyncBucketConnections(self)
 
     async def me(self, **options: Unpack[RequestOptions]) -> Me:
-        """The API key, the organization it belongs to, and what it can do."""
+        """The API key or signed-in app, the organization it acts in, and what it can do."""
         return await self._request(Me.model_validate, "GET", "/me", options=options)
 
     async def balance(
@@ -429,19 +482,30 @@ class AsyncZeroGen(_BaseClient):
         options: RequestOptions,
     ) -> Result:
         prepared = self._prepare(method, path, query, body, wait, options)
-        response = await self._send(
-            lambda: self._http.build_request(
-                method,
-                prepared.url,
-                params=prepared.params,
-                headers=prepared.headers,
-                content=prepared.content,
-                timeout=prepared.timeout,
-            ),
-            timeout=prepared.timeout,
-            max_retries=prepared.max_retries,
-        )
-        return cast_to(response.json())
+        token = self._api_key or await self._signed_in().token_async(self._http)
+        stale: str | None = None
+        while True:
+            prepared.headers["Authorization"] = f"Bearer {token}"
+            try:
+                response = await self._send(
+                    lambda: self._http.build_request(
+                        method,
+                        prepared.url,
+                        params=prepared.params,
+                        headers=prepared.headers,
+                        content=prepared.content,
+                        timeout=prepared.timeout,
+                    ),
+                    timeout=prepared.timeout,
+                    max_retries=prepared.max_retries,
+                )
+            except ZeroGenError as error:
+                if not self._refreshes(error, stale):
+                    raise
+                stale = token
+                token = await self._signed_in().token_async(self._http, stale=stale)
+                continue
+            return cast_to(response.json())
 
     def _list(
         self,
@@ -524,6 +588,12 @@ class AsyncZeroGen(_BaseClient):
 
 def _env(name: str) -> str | None:
     return os.environ.get(name) or None
+
+
+def resolve_base_url(base_url: str | None) -> str:
+    """`base_url`, else the `ZEROGEN_BASE_URL` environment variable, else production's."""
+    value = base_url if base_url is not None else _env("ZEROGEN_BASE_URL")
+    return (value if value is not None else DEFAULT_BASE_URL).rstrip("/")
 
 
 def _user_agent(product: str | None) -> str:

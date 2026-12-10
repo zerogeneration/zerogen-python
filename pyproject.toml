@@ -28,6 +28,12 @@ dependencies = [
     "typing-extensions>=4.12",
 ]
 
+[project.optional-dependencies]
+keyring = ["keyring>=23"]
+
+[project.scripts]
+zerogen = "zerogen._cli:main"
+
 [project.urls]
 Homepage = "https://github.com/zerogeneration/zerogen-python"
 Documentation = "https://docs.zerogen.com"

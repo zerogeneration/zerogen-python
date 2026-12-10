@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+This release needs the API's Sign in with ZeroGen contract: `me()` reads the
+new `app` and `organizations` fields, so it can't read an older deployment of
+the API.
+
+- Sign in with ZeroGen: `zerogen login` and `zerogen logout`, and `login`,
+  `logout` and `start_login` from Python, sign a person in through a browser
+  with a device code. A client with no API key and no `ZEROGEN_API_KEY` uses
+  the stored sign-in, and `token_store` names another store. `LoginError`
+  reports a refused, expired or ended sign-in.
+- The `organization` option sends `ZeroGen-Organization`, to act in another
+  organization a sign-in reaches.
+- `me()` returns `app` for a signed-in app, with `api_key` then None, and
+  `organizations`, every organization the credential can act in.
+- `pip install "zerogen[keyring]"` keeps the sign-in in the operating system's
+  keychain.
+
 ## 0.5.0
 
 This release follows the API's new attachment contract, and breaks attachment
