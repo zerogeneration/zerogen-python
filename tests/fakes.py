@@ -293,7 +293,9 @@ ME = {
         "createdAt": "2026-10-25T00:00:00.000Z",
         "expiresAt": None,
     },
+    "app": None,
     "organization": {"id": "o1", "name": "Org"},
+    "organizations": [{"id": "o1", "name": "Org"}],
     "user": {"id": "u1"},
     "sandbox": {"projectId": "p1"},
 }

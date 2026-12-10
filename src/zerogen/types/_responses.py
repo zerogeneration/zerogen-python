@@ -26,6 +26,22 @@ class MeApiKey(BaseModel):
     """
 
 
+class MeApp(BaseModel):
+    client_id: str = Field(..., alias="clientId")
+    """
+    The app's OAuth client ID
+    """
+    name: str
+    mode: Literal["live", "test"] | str
+    """
+    A test app runs as a test key does, in its person's sandbox
+    """
+    scopes: list[str]
+    """
+    What this app can do here now: the scopes its person consented to, that the app is registered for and the person's role allows
+    """
+
+
 class MeOrganization(BaseModel):
     id: str
     name: str
@@ -40,15 +56,29 @@ class MeSandbox(BaseModel):
 
 
 class Me(BaseModel):
-    api_key: MeApiKey = Field(..., alias="apiKey")
+    api_key: MeApiKey | None = Field(..., alias="apiKey")
+    """
+    The calling API key; null when an app's access token calls
+    """
+    app: MeApp | None
+    """
+    The app whose access token calls, acting for its signed-in person; null for an API key
+    """
     organization: MeOrganization
+    """
+    The organization this request acts in
+    """
+    organizations: list[MeOrganization]
+    """
+    Every organization this credential can act in: an API key's own, or those the person selected when signing in to the app. Name one in the ZeroGen-Organization header.
+    """
     user: MeUser
     """
-    The key's owner, whom it acts as
+    The person the credential acts as: the key's owner or the app's signed-in person
     """
     sandbox: MeSandbox | None
     """
-    Test keys only: the project every request of the key is confined to
+    Test keys and apps only: the project every request is confined to
     """
 
 
@@ -1207,7 +1237,7 @@ class Run(BaseModel):
     """
     created_via: Literal["web", "agent", "mcp", "api"] | str | None = Field(..., alias="createdVia")
     """
-    Where it was made: web (the ZeroGen app), agent (ZeroGen's Agent), mcp (an MCP client) or api (an API key); null with createdBy
+    Where it was made: web (the ZeroGen app), agent (ZeroGen's Agent), mcp (an MCP client) or api (an API key or a signed-in app); null with createdBy
     """
     created_at: datetime = Field(..., alias="createdAt")
     started_at: datetime | None = Field(..., alias="startedAt")
@@ -1267,7 +1297,7 @@ class AssetDeclarationAsset(BaseModel):
     """
     created_via: Literal["web", "agent", "mcp", "api"] | str | None = Field(..., alias="createdVia")
     """
-    Where it was made: web (the ZeroGen app), agent (ZeroGen's Agent), mcp (an MCP client) or api (an API key); null with createdBy
+    Where it was made: web (the ZeroGen app), agent (ZeroGen's Agent), mcp (an MCP client) or api (an API key or a signed-in app); null with createdBy
     """
     declared: AssetDeclarationAssetDeclared | None
     """
@@ -1350,7 +1380,7 @@ class Asset(BaseModel):
     """
     created_via: Literal["web", "agent", "mcp", "api"] | str | None = Field(..., alias="createdVia")
     """
-    Where it was made: web (the ZeroGen app), agent (ZeroGen's Agent), mcp (an MCP client) or api (an API key); null with createdBy
+    Where it was made: web (the ZeroGen app), agent (ZeroGen's Agent), mcp (an MCP client) or api (an API key or a signed-in app); null with createdBy
     """
     declared: AssetDeclared | None
     """
@@ -1412,7 +1442,7 @@ class AssetDetail(BaseModel):
     """
     created_via: Literal["web", "agent", "mcp", "api"] | str | None = Field(..., alias="createdVia")
     """
-    Where it was made: web (the ZeroGen app), agent (ZeroGen's Agent), mcp (an MCP client) or api (an API key); null with createdBy
+    Where it was made: web (the ZeroGen app), agent (ZeroGen's Agent), mcp (an MCP client) or api (an API key or a signed-in app); null with createdBy
     """
     declared: AssetDetailDeclared | None
     """
@@ -1510,7 +1540,7 @@ class TransformRun(BaseModel):
     """
     created_via: Literal["web", "agent", "mcp", "api"] | str | None = Field(..., alias="createdVia")
     """
-    Where it was made: web (the ZeroGen app), agent (ZeroGen's Agent), mcp (an MCP client) or api (an API key); null with createdBy
+    Where it was made: web (the ZeroGen app), agent (ZeroGen's Agent), mcp (an MCP client) or api (an API key or a signed-in app); null with createdBy
     """
     created_at: datetime = Field(..., alias="createdAt")
     started_at: datetime | None = Field(..., alias="startedAt")

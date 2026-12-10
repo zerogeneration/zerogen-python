@@ -18,7 +18,7 @@
   "tags": [
     {
       "name": "Account",
-      "description": "The calling key and the organization's balance."
+      "description": "The calling key or app, and the organization's balance."
     },
     {
       "name": "Models",
@@ -76,11 +76,16 @@
         "tags": [
           "Account"
         ],
-        "summary": "Read the calling key",
-        "description": "The calling API key, its organization and its owner. `scopes` lists what the key can do now: its scopes that the owner's role still allows.\n\nNeeds no scope.",
+        "summary": "Read the calling credential",
+        "description": "The calling API key or app, the organization the request acts in, every organization the credential can act in, and the person it acts as. `scopes` lists what the credential can do now: its scopes that the person's role still allows. Name one of `organizations` in `ZeroGen-Organization` to act there.\n\nNeeds no scope.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
         "responses": {
           "200": {
-            "description": "The calling key.",
+            "description": "The calling credential.",
             "headers": {
               "Request-Id": {
                 "$ref": "#/components/headers/Request-Id"
@@ -139,6 +144,9 @@
               "type": "string",
               "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -315,6 +323,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -398,6 +409,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -464,6 +478,9 @@
         "summary": "Quote a run",
         "description": "Validates and prices a request exactly as create would, `labelIds` included, and returns the maximum charge create would reserve and the inputs it would use. Nothing starts and nothing is held. A quote needs `models:read`, not `runs:create`; `https` URL inputs also need `uploads:create`, because the quote imports them, and `labelIds` need `library:organize`. Send the returned `inputs` with the create so it reuses the imported assets.\n\nNeeds the `models:read` scope.",
         "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
           }
@@ -564,6 +581,9 @@
         "summary": "Create a run",
         "description": "Validates, prices, reserves and starts one run in a single call. Send `Prefer: wait=N` to hold the response until it ends. Nothing is charged unless every check passes. To upscale a 480p Draft output to its final, send `upscaleDraft` with the draft's model ID. `labelIds` apply to each output as it lands, in the same write, and need the `library:organize` scope as well.\n\nNeeds the `runs:create` scope.",
         "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
           },
@@ -804,6 +824,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -872,6 +895,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "$ref": "#/components/parameters/Prefer"
@@ -987,6 +1013,9 @@
             }
           },
           {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
             "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
@@ -1083,6 +1112,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -1143,6 +1175,9 @@
         "summary": "Create an upload",
         "description": "Starts an upload into the Library. PUT the file's exact bytes to the returned target, then complete the upload. With `sha256`, an identical file already in the project comes back ready, with nothing to send. The JSON request body is limited to 512 KiB; a workflow is limited to 256 KiB serialized UTF-8.\n\nNeeds the `uploads:create` scope.",
         "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
           }
@@ -1270,6 +1305,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -1338,6 +1376,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -1432,6 +1473,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -1497,6 +1541,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -1717,6 +1764,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -1794,6 +1844,9 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -1860,6 +1913,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -1957,6 +2013,9 @@
             }
           },
           {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
             "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
@@ -2040,6 +2099,9 @@
             }
           },
           {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
             "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
@@ -2121,6 +2183,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -2214,6 +2279,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -2380,6 +2448,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -2468,6 +2539,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -2536,6 +2610,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -2624,6 +2701,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -2713,6 +2793,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -2771,6 +2854,9 @@
         "summary": "Create a folder",
         "description": "Creates a folder in `projectId`, at its root or under `parentId`. With `reuseExisting: true`, a folder with that name already under the parent is returned instead, so clients filing into the same path at once share one folder; create a path such as `SH010/anim` one folder at a time. With an `Idempotency-Key`, a retry returns the folder the first request created. A test key can't create folders.\n\nNeeds the `library:organize` scope.",
         "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
           }
@@ -2895,6 +2981,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -2961,6 +3050,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -3045,7 +3137,7 @@
           "Folders"
         ],
         "summary": "Delete a folder",
-        "description": "Deletes a folder and its subfolders. Choose assets=keep to preserve assets or assets=trash to send them to Recently deleted, including assets in other folders. Only admins can delete LucidLink-linked folders. The response's eventId can undo your deletion within one hour. Requires the explicitly granted library:delete scope; test keys cannot delete folders.\n\nNeeds the `library:delete` scope.",
+        "description": "Deletes a folder and its subfolders. Choose assets=keep to preserve assets or assets=trash to send them to Recently deleted, including assets in other folders. Only admins can delete LucidLink-linked folders. The response's eventId can undo your deletion within 30 days. Requires the explicitly granted library:delete scope; test keys cannot delete folders.\n\nNeeds the `library:delete` scope.",
         "parameters": [
           {
             "name": "folderId",
@@ -3068,6 +3160,9 @@
                 "trash"
               ]
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -3141,8 +3236,11 @@
           "Folders"
         ],
         "summary": "Undo a folder deletion",
-        "description": "Undoes your own folder deletion by its eventId alone, within one hour. Restores folders, placements and assets still trashed by that deletion. Requires library:organize. Test keys cannot restore folders.\n\nNeeds the `library:organize` scope.",
+        "description": "Undoes your own folder deletion by its eventId alone, within 30 days. Restores folders, placements and assets still trashed by that deletion. Requires library:organize. Test keys cannot restore folders.\n\nNeeds the `library:organize` scope.",
         "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
           }
@@ -3235,6 +3333,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -3335,6 +3436,9 @@
             }
           },
           {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
             "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
@@ -3432,6 +3536,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -3551,6 +3658,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -3609,6 +3719,9 @@
         "summary": "Create a naming preset",
         "description": "Saves a preset for everyone in `projectId`; owners and admins only. Fields run in order, joined by `delimiter`. A `text` field takes a value per run. A `version` field counts up automatically, shared across the folder, and belongs last. `shot` and `take` are counters, so they refuse text. With an `Idempotency-Key`, a retry returns the preset the first request created. A test key can't create presets.\n\nNeeds the `library:organize` scope.",
         "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
           }
@@ -3757,6 +3870,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -3846,6 +3962,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -3901,6 +4020,9 @@
         "summary": "Create a label",
         "description": "Creates an organization label; owners and admins only. With an `Idempotency-Key`, a retry returns the label the first request created. A test key can't create labels.\n\nNeeds the `library:organize` scope.",
         "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
           }
@@ -3994,6 +4116,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -4060,6 +4185,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -4159,6 +4287,9 @@
             }
           },
           {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
             "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
@@ -4242,6 +4373,9 @@
             }
           },
           {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
             "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
@@ -4323,6 +4457,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -4421,6 +4558,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -4570,6 +4710,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -4628,6 +4771,9 @@
         "summary": "Create an attachment",
         "description": "Save verbatim text on `projectId`, or on one of its folders, Story clips or assets: send at most one of folderId, clipId and assetId. An asset in Recently deleted, or an upload that hasn't finished, is refused. Each parent holds up to 10 live attachments. A matching title with an identical description and body returns unchanged; different text under that title is refused. Requires attachments enabled; test keys are refused.\n\nNeeds the `library:organize` and `library:read` scopes.",
         "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
           }
@@ -4763,6 +4909,9 @@
               "exclusiveMinimum": 0,
               "maximum": 2147483647
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -4829,6 +4978,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -4936,6 +5088,9 @@
             }
           },
           {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
             "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
@@ -5017,6 +5172,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -5134,6 +5292,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -5212,6 +5373,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -5290,6 +5454,9 @@
               "type": "string",
               "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -5349,6 +5516,11 @@
         ],
         "summary": "List bucket connections",
         "description": "The Google Cloud Storage, Amazon S3 and Cloudflare R2 buckets the organization's admins connected in ZeroGen, and whether ZeroGen can import from and export to each. One page holds them all. Requires bucket connections enabled for the organization; test keys are refused.\n\nNeeds the `external:import` scope.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Every connection.",
@@ -5433,6 +5605,9 @@
               "minLength": 1,
               "maxLength": 3000
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -5504,6 +5679,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -5603,6 +5781,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -5716,10 +5897,20 @@
       "bearerAuth": {
         "type": "http",
         "scheme": "bearer",
-        "description": "A ZeroGen API key: zg_ for a live key, zg_test_ for a test key."
+        "description": "A ZeroGen API key, zg_ for a live key and zg_test_ for a test key, or a registered app's access token from Sign in with ZeroGen."
       }
     },
     "parameters": {
+      "Organization": {
+        "name": "ZeroGen-Organization",
+        "in": "header",
+        "required": false,
+        "description": "The organization to act in, one of GET /v1/me's organizations. An app acts in the organization picked at sign-in without it; an API key acts only in its own.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
       "IdempotencyKey": {
         "name": "Idempotency-Key",
         "in": "header",
@@ -5809,7 +6000,7 @@
         }
       },
       "WWW-Authenticate": {
-        "description": "Bearer realm=\"ZeroGen API\".",
+        "description": "Bearer realm=\"ZeroGen API\", with resource_metadata naming where an app discovers how to sign in, and error=\"invalid_token\" when an access token was refused.",
         "schema": {
           "type": "string"
         }
@@ -5841,7 +6032,7 @@
         }
       },
       "Unauthorized": {
-        "description": "invalid_api_key: the key is missing, revoked or expired.",
+        "description": "invalid_api_key: the key is missing, revoked or expired. invalid_token: the app's access token is invalid, expired or signed out; refresh it or sign in again.",
         "headers": {
           "Request-Id": {
             "$ref": "#/components/headers/Request-Id"
@@ -5883,7 +6074,7 @@
         }
       },
       "Forbidden": {
-        "description": "permission_denied: the key can't do this. details.reason says why: scope_required, role_required, not_creator, feature_not_enabled, early_access, test_key_sandbox, browser_request. For scope_required, details.scope names the scope.",
+        "description": "permission_denied: the caller can't do this. details.reason says why: scope_required, role_required, not_creator, feature_not_enabled, early_access, test_key_sandbox, browser_request. For scope_required, details.scope names the scope. organization_not_selected: ZeroGen-Organization names an organization the credential can't act in.",
         "headers": {
           "Request-Id": {
             "$ref": "#/components/headers/Request-Id"
@@ -8297,63 +8488,119 @@
         "type": "object",
         "properties": {
           "apiKey": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "name": {
-                "type": "string"
-              },
-              "mode": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "enum": [
-                      "live",
-                      "test"
-                    ]
-                  },
-                  {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
                     "type": "string"
-                  }
-                ],
-                "description": "test keys run on placeholder providers, charge nothing and stay in the sandbox"
-              },
-              "scopes": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "What this key can do now: its scopes that its owner's role still allows"
-              },
-              "createdAt": {
-                "type": "string",
-                "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-              },
-              "expiresAt": {
-                "anyOf": [
-                  {
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "mode": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "live",
+                          "test"
+                        ]
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ],
+                    "description": "test keys run on placeholder providers, charge nothing and stay in the sandbox"
+                  },
+                  "scopes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "What this key can do now: its scopes that its owner's role still allows"
+                  },
+                  "createdAt": {
                     "type": "string",
                     "format": "date-time",
                     "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                   },
-                  {
-                    "type": "null"
+                  "expiresAt": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "When the key stops working; null for never"
                   }
-                ],
-                "description": "When the key stops working; null for never"
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "mode",
+                  "scopes",
+                  "createdAt",
+                  "expiresAt"
+                ]
+              },
+              {
+                "type": "null"
               }
-            },
-            "required": [
-              "id",
-              "name",
-              "mode",
-              "scopes",
-              "createdAt",
-              "expiresAt"
-            ]
+            ],
+            "description": "The calling API key; null when an app's access token calls"
+          },
+          "app": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "clientId": {
+                    "type": "string",
+                    "description": "The app's OAuth client ID"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "mode": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "live",
+                          "test"
+                        ]
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ],
+                    "description": "A test app runs as a test key does, in its person's sandbox"
+                  },
+                  "scopes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "What this app can do here now: the scopes its person consented to, that the app is registered for and the person's role allows"
+                  }
+                },
+                "required": [
+                  "clientId",
+                  "name",
+                  "mode",
+                  "scopes"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The app whose access token calls, acting for its signed-in person; null for an API key"
           },
           "organization": {
             "type": "object",
@@ -8368,7 +8615,27 @@
             "required": [
               "id",
               "name"
-            ]
+            ],
+            "description": "The organization this request acts in"
+          },
+          "organizations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ]
+            },
+            "description": "Every organization this credential can act in: an API key's own, or those the person selected when signing in to the app. Name one in the ZeroGen-Organization header."
           },
           "user": {
             "type": "object",
@@ -8380,7 +8647,7 @@
             "required": [
               "id"
             ],
-            "description": "The key's owner, whom it acts as"
+            "description": "The person the credential acts as: the key's owner or the app's signed-in person"
           },
           "sandbox": {
             "anyOf": [
@@ -8399,12 +8666,14 @@
                 "type": "null"
               }
             ],
-            "description": "Test keys only: the project every request of the key is confined to"
+            "description": "Test keys and apps only: the project every request is confined to"
           }
         },
         "required": [
           "apiKey",
+          "app",
           "organization",
+          "organizations",
           "user",
           "sandbox"
         ]
@@ -9274,7 +9543,7 @@
                 "type": "null"
               }
             ],
-            "description": "Where it was made: web (the ZeroGen app), agent (ZeroGen's Agent), mcp (an MCP client) or api (an API key); null with createdBy"
+            "description": "Where it was made: web (the ZeroGen app), agent (ZeroGen's Agent), mcp (an MCP client) or api (an API key or a signed-in app); null with createdBy"
           },
           "createdAt": {
             "type": "string",
@@ -9755,7 +10024,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "Where it was made: web (the ZeroGen app), agent (ZeroGen's Agent), mcp (an MCP client) or api (an API key); null with createdBy"
+                "description": "Where it was made: web (the ZeroGen app), agent (ZeroGen's Agent), mcp (an MCP client) or api (an API key or a signed-in app); null with createdBy"
               },
               "declared": {
                 "anyOf": [
@@ -10220,7 +10489,7 @@
                 "type": "null"
               }
             ],
-            "description": "Where it was made: web (the ZeroGen app), agent (ZeroGen's Agent), mcp (an MCP client) or api (an API key); null with createdBy"
+            "description": "Where it was made: web (the ZeroGen app), agent (ZeroGen's Agent), mcp (an MCP client) or api (an API key or a signed-in app); null with createdBy"
           },
           "declared": {
             "anyOf": [
@@ -10533,7 +10802,7 @@
                 "type": "null"
               }
             ],
-            "description": "Where it was made: web (the ZeroGen app), agent (ZeroGen's Agent), mcp (an MCP client) or api (an API key); null with createdBy"
+            "description": "Where it was made: web (the ZeroGen app), agent (ZeroGen's Agent), mcp (an MCP client) or api (an API key or a signed-in app); null with createdBy"
           },
           "declared": {
             "anyOf": [
@@ -11589,7 +11858,7 @@
                 "type": "null"
               }
             ],
-            "description": "Where it was made: web (the ZeroGen app), agent (ZeroGen's Agent), mcp (an MCP client) or api (an API key); null with createdBy"
+            "description": "Where it was made: web (the ZeroGen app), agent (ZeroGen's Agent), mcp (an MCP client) or api (an API key or a signed-in app); null with createdBy"
           },
           "createdAt": {
             "type": "string",

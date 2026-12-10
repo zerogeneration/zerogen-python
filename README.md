@@ -510,7 +510,9 @@ zerogen = ZeroGen(
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `api_key` | `ZEROGEN_API_KEY` | The API key. |
+| `api_key` | `ZEROGEN_API_KEY`, then the stored sign-in | The API key. |
+| `token_store` | None | A sign-in's store, to act as its person instead of with a key. See [Sign in with ZeroGen](#sign-in-with-zerogen). |
+| `organization` | The key's organization, or the one picked at sign-in | The organization to act in, an ID from `me().organizations`. |
 | `base_url` | `ZEROGEN_BASE_URL`, then `https://api.zerogen.com/v1` | The API's base URL. |
 | `max_retries` | `2` | Retries for each request. |
 | `timeout` | `120` | Seconds httpx waits on each step of an attempt. A request that waits on a run gets its wait added. |
@@ -521,6 +523,54 @@ zerogen = ZeroGen(
 Every method also takes request options as keyword arguments: `timeout`,
 `max_retries`, `headers`, and `idempotency_key` for a `POST`, `PATCH` or
 `DELETE`. Close a client you're done with, or use it as a context manager.
+
+## Sign in with ZeroGen
+
+A person can sign in through a browser instead of creating an API key. Sign-in
+works where Python runs on another machine from the browser, such as a render
+box or a session over SSH.
+
+```bash
+zerogen login
+```
+
+It prints a code and a link, and opens the link when this machine can show a
+browser. Confirm the code in any browser, on any machine. `zerogen login --test`
+signs in to test mode, and `zerogen logout` signs out on this machine. A client
+uses the sign-in when it's given no API key and `ZEROGEN_API_KEY` isn't set:
+
+```python
+zerogen = ZeroGen()
+me = zerogen.me()
+print(me.organization.name, [org.name for org in me.organizations])
+```
+
+The sign-in acts as its person, with what they agreed to when signing in, in
+the organization they picked then. To act in another organization the person
+selected, pass `organization`, an ID from `me().organizations`. Generation is
+charged as it is for an API key. `login()` and `logout()` do the same from
+Python.
+
+An app that shows the code itself calls `start_login`, shows `user_code` and
+`verification_uri`, or opens `verification_uri_complete`, and calls `wait`:
+
+```python
+from zerogen import FileTokenStore, ZeroGen, start_login
+
+store = FileTokenStore("user/zerogen/login.json")
+device = start_login(token_store=store)
+show(device.verification_uri_complete, device.user_code)
+device.wait()  # Blocks until the person confirms; run it off your event loop.
+zerogen = ZeroGen(token_store=store)
+```
+
+The sign-in is kept in a file that only you can read, in your user's
+configuration folder. Install `zerogen[keyring]` to keep it in the operating
+system's keychain instead. Never put the file in a workflow, a log or anything
+you share. A client refreshes the access token before it expires, one process
+at a time. When the sign-in ends, a request raises `LoginError` with
+`login_ended`: sign in again. Signing out in ZeroGen's Settings ends it on
+every machine.
 
 ## Test keys
 
