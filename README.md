@@ -565,8 +565,11 @@ zerogen = ZeroGen(token_store=store)
 ```
 
 The sign-in is kept in a file that only you can read, in your user's
-configuration folder. Install `zerogen[keyring]` to keep it in the operating
-system's keychain instead. Never put the file in a workflow, a log or anything
+configuration folder. On Windows, the file takes its folder's permissions: the
+default folder, in `%APPDATA%`, is private to your account, but a
+`FileTokenStore` elsewhere can be read by anyone who can read its folder.
+Install `zerogen[keyring]` to keep the sign-in in the operating system's
+keychain instead, such as Windows Credential Manager. Never put the file in a workflow, a log or anything
 you share. A client refreshes the access token before it expires, one process
 at a time. When the sign-in ends, a request raises `LoginError` with
 `login_ended`: sign in again. Signing out in ZeroGen's Settings ends it on
