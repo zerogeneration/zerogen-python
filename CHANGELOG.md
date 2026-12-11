@@ -21,6 +21,7 @@ Request bodies keep the API's own field names; responses use snake_case.
 | A declaration's role `"initial-frame"` | `"start-frame"` |
 | `assets.declare` returning an `AssetDeclaration` | it returns the `Asset` |
 | `assets.search(favorite=False)` sent no filter | it lists only assets that aren't favorites |
+| `models.list(audio=False)` sent no filter | it lists only video models that can't generate audio |
 | `assets.delete` returning `asset_id` and `project_id` | `id` |
 | `LineageAsset.asset_id` and `deleted` | `id` and `deleted_at` |
 | `AssetFolder.folder_id` | `id` |
