@@ -47,39 +47,8 @@ class MeOrganization(BaseModel):
     name: str
 
 
-class MeUser(BaseModel):
-    id: str
-
-
 class MeSandbox(BaseModel):
     project_id: str = Field(..., alias="projectId")
-
-
-class Me(BaseModel):
-    api_key: MeApiKey | None = Field(..., alias="apiKey")
-    """
-    The calling API key; null when an app's access token calls
-    """
-    app: MeApp | None
-    """
-    The app whose access token calls, acting for its signed-in person; null for an API key
-    """
-    organization: MeOrganization
-    """
-    The organization this request acts in
-    """
-    organizations: list[MeOrganization]
-    """
-    Every organization this credential can act in: an API key's own, or those the person selected when signing in to the app. Name one in the ZeroGen-Organization header.
-    """
-    user: MeUser
-    """
-    The person the credential acts as: the key's owner or the app's signed-in person
-    """
-    sandbox: MeSandbox | None
-    """
-    Test keys and apps only: the project every request is confined to
-    """
 
 
 class BalanceLimitsOrganizationMonthly(BaseModel):
@@ -153,6 +122,7 @@ class Model(BaseModel):
             "render-to-real",
             "hdr",
             "outpaint",
+            "video-compositing",
             "reference-video-to-video",
             "text-to-speech",
         ]
@@ -202,6 +172,7 @@ class ModelDetail(BaseModel):
             "render-to-real",
             "hdr",
             "outpaint",
+            "video-compositing",
             "reference-video-to-video",
             "text-to-speech",
         ]
@@ -225,7 +196,7 @@ class QuoteInput(BaseModel):
         ]
         | str
     )
-    asset: str
+    asset_id: str = Field(..., alias="assetId")
     """
     Library asset ID
     """
@@ -270,14 +241,8 @@ class RunOutputDraft(BaseModel):
     """
     The newest final's state, or null when none was requested
     """
-    final_resolution: str | None = Field(None, alias="finalResolution")
-    """
-    That final's resolution, one the model's draft control lists
-    """
-    final_asset_id: str | None = Field(None, alias="finalAssetId")
-    """
-    The newest finished final's asset
-    """
+    final_resolution: str | None = Field(..., alias="finalResolution")
+    final_asset_id: str | None = Field(..., alias="finalAssetId")
 
 
 class RunBillingHold(BaseModel):
@@ -297,9 +262,9 @@ class RunBilling(BaseModel):
     """
     held: an amount is reserved and nothing is charged yet; charged: chargedMicroUsd is the final charge; released: the hold ended with no charge; null: billing never admitted the run, so nothing was held or charged
     """
-    hold: RunBillingHold | None = None
+    hold: RunBillingHold | None
     """
-    While held, where the run stands. It reports facts, not what settlement will do
+    While held, where the run stands; null in any other state. It reports facts, not what settlement will do
     """
     quoted_micro_usd: int | None = Field(..., alias="quotedMicroUsd")
     """
@@ -322,7 +287,7 @@ class RunRequestInput(BaseModel):
         ]
         | str
     )
-    asset: str
+    asset_id: str = Field(..., alias="assetId")
     """
     Library asset ID
     """
@@ -395,34 +360,6 @@ class RunRequest(BaseModel):
     """
 
 
-class AssetDeclarationAssetLabel(BaseModel):
-    id: str
-    name: str
-
-
-class AssetDeclarationAssetDeclaredToolIntegration(BaseModel):
-    name: str
-    version: str | None = None
-
-
-class AssetDeclarationAssetDeclaredTool(BaseModel):
-    name: str
-    version: str | None = None
-    integration: AssetDeclarationAssetDeclaredToolIntegration | None = None
-    models: list[str] | None = None
-
-
-class AssetDeclarationAssetDeclaredExternalRef(BaseModel):
-    system: str
-    id: str
-
-
-class AssetDeclarationAssetDeclared(BaseModel):
-    tool: AssetDeclarationAssetDeclaredTool
-    external_ref: AssetDeclarationAssetDeclaredExternalRef | None = Field(None, alias="externalRef")
-    occurred_at: datetime | None = Field(None, alias="occurredAt")
-
-
 class UploadUpload(BaseModel):
     method: Literal["PUT"] | str
     url: str
@@ -433,7 +370,10 @@ class UploadUpload(BaseModel):
 class UploadFolder(BaseModel):
     id: str
     filed: bool
-    error: str | None = None
+    error: str | None
+    """
+    Why it wasn't added; null once it was
+    """
 
 
 class Upload(BaseModel):
@@ -450,7 +390,7 @@ class Upload(BaseModel):
     """
     upload_required: PUT the bytes, then complete; ready: the asset can be used
     """
-    asset_id: str | None = Field(..., alias="assetId")
+    input_asset_id: str | None = Field(..., alias="inputAssetId")
     """
     Once ready, the Library asset to send as a run input; an identical file already in the project is reused
     """
@@ -458,9 +398,9 @@ class Upload(BaseModel):
     """
     Where to PUT the file's exact bytes, with these headers, before expiresAt
     """
-    folder: UploadFolder | None = None
+    folder: UploadFolder | None
     """
-    Whether the asset was added to the folder named at create
+    Whether the asset was added to the folder named at create, answered when the upload becomes ready; null when no folder was named, before then, and on a later read
     """
 
 
@@ -471,14 +411,14 @@ class AssetLabel(BaseModel):
 
 class AssetDeclaredToolIntegration(BaseModel):
     name: str
-    version: str | None = None
+    version: str | None
 
 
 class AssetDeclaredTool(BaseModel):
     name: str
-    version: str | None = None
-    integration: AssetDeclaredToolIntegration | None = None
-    models: list[str] | None = None
+    version: str | None
+    integration: AssetDeclaredToolIntegration | None
+    models: list[str] | None
 
 
 class AssetDeclaredExternalRef(BaseModel):
@@ -488,8 +428,8 @@ class AssetDeclaredExternalRef(BaseModel):
 
 class AssetDeclared(BaseModel):
     tool: AssetDeclaredTool
-    external_ref: AssetDeclaredExternalRef | None = Field(None, alias="externalRef")
-    occurred_at: datetime | None = Field(None, alias="occurredAt")
+    external_ref: AssetDeclaredExternalRef | None = Field(..., alias="externalRef")
+    occurred_at: datetime | None = Field(..., alias="occurredAt")
 
 
 class AssetDetailLabel(BaseModel):
@@ -499,14 +439,14 @@ class AssetDetailLabel(BaseModel):
 
 class AssetDetailDeclaredToolIntegration(BaseModel):
     name: str
-    version: str | None = None
+    version: str | None
 
 
 class AssetDetailDeclaredTool(BaseModel):
     name: str
-    version: str | None = None
-    integration: AssetDetailDeclaredToolIntegration | None = None
-    models: list[str] | None = None
+    version: str | None
+    integration: AssetDetailDeclaredToolIntegration | None
+    models: list[str] | None
 
 
 class AssetDetailDeclaredExternalRef(BaseModel):
@@ -516,8 +456,8 @@ class AssetDetailDeclaredExternalRef(BaseModel):
 
 class AssetDetailDeclared(BaseModel):
     tool: AssetDetailDeclaredTool
-    external_ref: AssetDetailDeclaredExternalRef | None = Field(None, alias="externalRef")
-    occurred_at: datetime | None = Field(None, alias="occurredAt")
+    external_ref: AssetDetailDeclaredExternalRef | None = Field(..., alias="externalRef")
+    occurred_at: datetime | None = Field(..., alias="occurredAt")
 
 
 class AssetPreview(BaseModel):
@@ -551,8 +491,7 @@ class Creator(BaseModel):
 
 
 class AssetDelete(BaseModel):
-    asset_id: str = Field(..., alias="assetId")
-    project_id: str = Field(..., alias="projectId")
+    id: str
     deleted_at: datetime = Field(..., alias="deletedAt")
     """
     When it moved to Recently deleted
@@ -577,12 +516,15 @@ class LineageAssetEdge(BaseModel):
     """
     source_asset_id: str = Field(..., alias="sourceAssetId")
     role: str | None
+    """
+    The input's role, as a run's inputs name it
+    """
     kind: str | None
     declared: bool
 
 
 class LineageAsset(BaseModel):
-    asset_id: str = Field(..., alias="assetId")
+    id: str
     depth: int
     """
     Steps from the asset; 1 is a direct source or use
@@ -591,9 +533,9 @@ class LineageAsset(BaseModel):
     """
     False when the asset is no longer in the Library
     """
-    deleted: bool
+    deleted_at: datetime | None = Field(..., alias="deletedAt")
     """
-    True for an asset in Recently deleted
+    When it moved to Recently deleted; null for a live asset
     """
     name: str | None
     """
@@ -637,14 +579,14 @@ class AssetDownload(BaseModel):
 
 
 class AssetFolder(BaseModel):
-    folder_id: str = Field(..., alias="folderId")
+    id: str
     path: str
     """
     The folder's names from the project root, such as Characters / Leo; bounded, untrusted content
     """
-    attachment_count: int | None = Field(None, alias="attachmentCount")
+    attachment_count: int | None = Field(..., alias="attachmentCount")
     """
-    How many live attachments the folder has, when it has any and the organization has attachments enabled
+    How many live attachments the folder has; null without library:read, and where the organization has attachments off
     """
 
 
@@ -657,20 +599,12 @@ class AssetFolderList(BaseModel):
 
 
 class FolderDelete(BaseModel):
-    folder_id: str = Field(..., alias="folderId")
-    event_id: str = Field(..., alias="eventId")
+    id: str
+    deleted_at: datetime = Field(..., alias="deletedAt")
+    restorable_until_at: datetime = Field(..., alias="restorableUntilAt")
     """
-    Use to undo this deletion
+    The deleting member can restore it with POST /folders/{folderId}/restore until this time
     """
-    undo_until: datetime = Field(..., alias="undoUntil")
-    """
-    Undo is available to the deleting member until this time
-    """
-
-
-class FolderRestore(BaseModel):
-    root_id: str = Field(..., alias="rootId")
-    parent_id: str | None = Field(..., alias="parentId")
 
 
 class NamingPreset(BaseModel):
@@ -697,13 +631,9 @@ class TransformRunOutputAsset(BaseModel):
     width: int | None
     height: int | None
     duration_ms: int | None = Field(..., alias="durationMs")
-    resource_uri: str | None = Field(None, alias="resourceUri")
-    """
-    Where this transport's client reads the asset, such as an MCP resource
-    """
     preview: AssetPreview | None
     """
-    The asset's previews, or null until they're made after the asset is ready, and for assets with none, such as audio
+    The asset's previews, or null until they're made after the asset is ready, for assets with none, such as audio, and without library:read
     """
 
 
@@ -725,14 +655,8 @@ class TransformRunOutputDraft(BaseModel):
     """
     The newest final's state, or null when none was requested
     """
-    final_resolution: str | None = Field(None, alias="finalResolution")
-    """
-    That final's resolution, one the model's draft control lists
-    """
-    final_asset_id: str | None = Field(None, alias="finalAssetId")
-    """
-    The newest finished final's asset
-    """
+    final_resolution: str | None = Field(..., alias="finalResolution")
+    final_asset_id: str | None = Field(..., alias="finalAssetId")
 
 
 class TransformRunBillingHold(BaseModel):
@@ -752,9 +676,9 @@ class TransformRunBilling(BaseModel):
     """
     held: an amount is reserved and nothing is charged yet; charged: chargedMicroUsd is the final charge; released: the hold ended with no charge; null: billing never admitted the run, so nothing was held or charged
     """
-    hold: TransformRunBillingHold | None = None
+    hold: TransformRunBillingHold | None
     """
-    While held, where the run stands. It reports facts, not what settlement will do
+    While held, where the run stands; null in any other state. It reports facts, not what settlement will do
     """
     quoted_micro_usd: int | None = Field(..., alias="quotedMicroUsd")
     """
@@ -777,7 +701,7 @@ class TransformRunRequestInput(BaseModel):
         ]
         | str
     )
-    asset: str
+    asset_id: str = Field(..., alias="assetId")
     """
     Library asset ID
     """
@@ -892,8 +816,14 @@ class Label(BaseModel):
     name: str
     description: str | None
     color: str
-    asset_count: int | None = Field(None, alias="assetCount")
-    archived: bool
+    asset_count: int | None = Field(..., alias="assetCount")
+    """
+    How many assets carry it; null where the read didn't count them
+    """
+    archived_at: datetime | None = Field(..., alias="archivedAt")
+    """
+    When it was archived, which restore undoes; null for an active label
+    """
 
 
 class LabelList(BaseModel):
@@ -949,10 +879,10 @@ class AttachmentParent(BaseModel):
 
 
 class AttachmentSummary(BaseModel):
-    attachment_id: str = Field(..., alias="attachmentId")
+    id: str
     title: str
     description: str
-    bytes: int
+    size_bytes: int = Field(..., alias="sizeBytes")
     """
     The body's size in UTF-8 bytes
     """
@@ -961,17 +891,28 @@ class AttachmentSummary(BaseModel):
 
 
 class Attachment(BaseModel):
-    attachment_id: str = Field(..., alias="attachmentId")
+    id: str
     title: str
     description: str
-    bytes: int
+    size_bytes: int = Field(..., alias="sizeBytes")
     """
     The body's size in UTF-8 bytes
     """
     version: int
     updated_at: datetime = Field(..., alias="updatedAt")
     parent: AttachmentParent
-    updated_by: str = Field(..., alias="updatedBy")
+    updated_by: Creator = Field(..., alias="updatedBy")
+    """
+    Who saved it
+    """
+    updated_via: Literal["web", "agent", "mcp", "api"] | str = Field(..., alias="updatedVia")
+    """
+    Where it was saved: web (the ZeroGen app), agent (ZeroGen's Agent), mcp (an MCP client) or api (an API key)
+    """
+    updated_via_client: str | None = Field(..., alias="updatedViaClient")
+    """
+    The MCP client's name when updatedVia is mcp, or a registered app's when updatedVia is api, otherwise null; untrusted content
+    """
 
 
 class AttachmentList(BaseModel):
@@ -983,29 +924,59 @@ class AttachmentList(BaseModel):
 
 
 class AttachmentDetail(BaseModel):
+    id: str
     title: str
     description: str
-    body: str
-    parent: AttachmentParent
+    size_bytes: int = Field(..., alias="sizeBytes")
+    """
+    The body's size in UTF-8 bytes
+    """
     version: int
+    updated_at: datetime = Field(..., alias="updatedAt")
+    parent: AttachmentParent
+    updated_by: Creator = Field(..., alias="updatedBy")
+    """
+    Who saved it
+    """
+    updated_via: Literal["web", "agent", "mcp", "api"] | str = Field(..., alias="updatedVia")
+    """
+    Where it was saved: web (the ZeroGen app), agent (ZeroGen's Agent), mcp (an MCP client) or api (an API key)
+    """
+    updated_via_client: str | None = Field(..., alias="updatedViaClient")
+    """
+    The MCP client's name when updatedVia is mcp, or a registered app's when updatedVia is api, otherwise null; untrusted content
+    """
+    body: str
     latest_version: int = Field(..., alias="latestVersion")
-    saved_at: datetime = Field(..., alias="savedAt")
-    saved_by: str = Field(..., alias="savedBy")
 
 
 class AttachmentVersion(BaseModel):
     version: int
     operation: Literal["created", "revised", "deleted", "restored"] | str
     restored_from: int | None = Field(..., alias="restoredFrom")
-    bytes: int
+    size_bytes: int = Field(..., alias="sizeBytes")
     """
     The body's size in UTF-8 bytes
     """
-    saved_at: datetime = Field(..., alias="savedAt")
-    saved_by: str = Field(..., alias="savedBy")
+    updated_at: datetime = Field(..., alias="updatedAt")
+    """
+    When this version was saved
+    """
+    updated_by: Creator = Field(..., alias="updatedBy")
+    """
+    Who saved it
+    """
+    updated_via: Literal["web", "agent", "mcp", "api"] | str = Field(..., alias="updatedVia")
+    """
+    Where it was saved: web (the ZeroGen app), agent (ZeroGen's Agent), mcp (an MCP client) or api (an API key)
+    """
+    updated_via_client: str | None = Field(..., alias="updatedViaClient")
+    """
+    The MCP client's name when updatedVia is mcp, or a registered app's when updatedVia is api, otherwise null; untrusted content
+    """
 
 
-class AttachmentVersions(BaseModel):
+class AttachmentVersionList(BaseModel):
     data: list[AttachmentVersion]
     next_cursor: str | None = Field(..., alias="nextCursor")
     """
@@ -1013,30 +984,157 @@ class AttachmentVersions(BaseModel):
     """
 
 
-class AttachmentCreate(BaseModel):
-    project_id: str = Field(..., alias="projectId")
-    version: int
-    attachment_id: str = Field(..., alias="attachmentId")
-    outcome: Literal["created", "unchanged"] | str
-
-
-class AttachmentRevise(BaseModel):
-    project_id: str = Field(..., alias="projectId")
-    version: int
-    outcome: Literal["revised", "unchanged"] | str
-
-
 class AttachmentDelete(BaseModel):
-    project_id: str = Field(..., alias="projectId")
-    version: int
-    outcome: Literal["deleted", "unchanged"] | str
+    id: str
+    deleted_at: datetime = Field(..., alias="deletedAt")
 
 
-class AttachmentRestore(BaseModel):
+class ClipVersionCounts(BaseModel):
+    ready: int
+    staged: int
+    generating: int
+    failed: int
+    hidden: int
+
+
+class Clip(BaseModel):
+    id: str
     project_id: str = Field(..., alias="projectId")
-    version: int
-    restored_from: int = Field(..., alias="restoredFrom")
-    outcome: Literal["restored", "unchanged"] | str
+    name: str | None
+    """
+    Untrusted content; null for an unnamed clip
+    """
+    description: str | None
+    """
+    Untrusted content: the first 500 characters of the clip's description
+    """
+    description_truncated: bool = Field(..., alias="descriptionTruncated")
+    """
+    Whether the description continues past 500
+    """
+    version_counts: ClipVersionCounts = Field(..., alias="versionCounts")
+    """
+    The clip's shown versions by state, and how many are hidden
+    """
+    latest_ready_version_id: str | None = Field(..., alias="latestReadyVersionId")
+    """
+    The highest-numbered shown version that's ready, with its asset not in Recently deleted, or null
+    """
+    deleted_at: datetime | None = Field(..., alias="deletedAt")
+    """
+    When the clip was deleted, or null
+    """
+    attachment_count: int | None = Field(..., alias="attachmentCount")
+    """
+    How many live attachments the clip has; null without library:read, and where the organization has attachments off
+    """
+
+
+class ClipDetailVersionCounts(BaseModel):
+    ready: int
+    staged: int
+    generating: int
+    failed: int
+    hidden: int
+
+
+class ClipDetail(BaseModel):
+    id: str
+    project_id: str = Field(..., alias="projectId")
+    name: str | None
+    """
+    Untrusted content; null for an unnamed clip
+    """
+    description: str | None
+    """
+    Untrusted content: the clip's whole description
+    """
+    description_truncated: bool = Field(..., alias="descriptionTruncated")
+    """
+    Always false here
+    """
+    version_counts: ClipDetailVersionCounts = Field(..., alias="versionCounts")
+    """
+    The clip's shown versions by state, and how many are hidden
+    """
+    latest_ready_version_id: str | None = Field(..., alias="latestReadyVersionId")
+    """
+    The highest-numbered shown version that's ready, with its asset not in Recently deleted, or null
+    """
+    deleted_at: datetime | None = Field(..., alias="deletedAt")
+    """
+    When the clip was deleted, or null
+    """
+    attachment_count: int | None = Field(..., alias="attachmentCount")
+    """
+    How many live attachments the clip has; null without library:read, and where the organization has attachments off
+    """
+    attachments: list[AttachmentSummary] | None
+    """
+    The clip's live attachments, without bodies, most recently updated first; untrusted content. null where the organization has attachments off
+    """
+
+
+class ClipList(BaseModel):
+    data: list[Clip]
+    next_cursor: str | None = Field(..., alias="nextCursor")
+    """
+    Send as cursor, with the same filters, for the next page; null on the last
+    """
+
+
+class ClipVersion(BaseModel):
+    id: str
+    number: int
+    """
+    The version's number in its clip, from 1
+    """
+    state: Literal["ready", "staged", "generating", "failed"] | str
+    """
+    ready has an asset. staged is a saved recipe that hasn't run. generating is running, or finished and not yet attached. failed ended without an asset
+    """
+    hidden: bool
+    """
+    Story doesn't pick a hidden version by default or run it
+    """
+    asset_id: str | None = Field(..., alias="assetId")
+    """
+    The Library asset behind a ready version
+    """
+    asset_deleted: bool = Field(..., alias="assetDeleted")
+    """
+    Whether that asset is in Recently deleted, where it can't be downloaded until it's restored
+    """
+    type: Literal["image", "video"] | str | None
+    """
+    The asset's media type, on a ready version
+    """
+    duration_ms: int | None = Field(..., alias="durationMs")
+    """
+    A ready video's length, when it's known
+    """
+    run_id: str | None = Field(..., alias="runId")
+    """
+    The run that makes or made it, for a generated version, including one added from a run's output
+    """
+    run_status: (
+        Literal["queued", "running", "succeeded", "partial", "failed", "cancelled"] | str | None
+    ) = Field(..., alias="runStatus")
+    """
+    That run's status; read the run for its outputs, or a failed version's error
+    """
+    based_on_version_id: str | None = Field(..., alias="basedOnVersionId")
+    """
+    The version this one started from
+    """
+
+
+class ClipVersionList(BaseModel):
+    data: list[ClipVersion]
+    next_cursor: str | None = Field(..., alias="nextCursor")
+    """
+    Send as cursor, with the same filters, for the next page; null on the last
+    """
 
 
 class BucketConnection(BaseModel):
@@ -1067,15 +1165,15 @@ class BucketConnectionList(BaseModel):
 
 
 class BucketEntry(BaseModel):
-    type: Literal["folder", "file"] | str
+    kind: Literal["folder", "file"] | str
     name: str
     path: str
     """
     Relative to the connection: empty for its top folder, a folder ends in `/`, a file doesn't.
     """
-    content_type: str | None = Field(..., alias="contentType")
+    mime_type: str | None = Field(..., alias="mimeType")
     """
-    The type the file imports as; null for a folder
+    The format the file imports as; null for a folder
     """
     size_bytes: int | None = Field(..., alias="sizeBytes")
     """
@@ -1172,16 +1270,46 @@ class ErrorDetails(BaseModel):
 class Error(BaseModel):
     code: str
     message: str
-    param: str | None = None
-    retryable: bool
-    details: ErrorDetails | None = None
+    param: str | None
     """
-    More facts about the error; each code says which it carries
+    The request field at fault, or null
+    """
+    retryable: bool
+    details: ErrorDetails | None
+    """
+    More facts about the error, or null; each code says which it carries
     """
 
 
 class ErrorResponse(BaseModel):
     error: Error
+
+
+class Me(BaseModel):
+    api_key: MeApiKey | None = Field(..., alias="apiKey")
+    """
+    The calling API key; null when an app's access token calls
+    """
+    app: MeApp | None
+    """
+    The app whose access token calls, acting for its signed-in person; null for an API key
+    """
+    organization: MeOrganization
+    """
+    The organization this request acts in
+    """
+    organizations: list[MeOrganization]
+    """
+    Every organization this credential can act in: an API key's own, or those the person selected when signing in to the app. Name one in the ZeroGen-Organization header.
+    """
+    user: Creator
+    """
+    The person the credential acts as: the key's owner or the app's signed-in person
+    """
+    sandbox: MeSandbox | None
+    """
+    Test keys and apps only: the project every request is confined to
+    """
 
 
 class RunOutputAsset(BaseModel):
@@ -1190,13 +1318,9 @@ class RunOutputAsset(BaseModel):
     width: int | None
     height: int | None
     duration_ms: int | None = Field(..., alias="durationMs")
-    resource_uri: str | None = Field(None, alias="resourceUri")
-    """
-    Where this transport's client reads the asset, such as an MCP resource
-    """
     preview: AssetPreview | None
     """
-    The asset's previews, or null until they're made after the asset is ready, and for assets with none, such as audio
+    The asset's previews, or null until they're made after the asset is ready, for assets with none, such as audio, and without library:read
     """
 
 
@@ -1205,13 +1329,13 @@ class RunOutput(BaseModel):
     status: Literal["queued", "running", "succeeded", "failed", "cancelled"] | str
     asset: RunOutputAsset | None
     error: Error | None
-    warnings: list[RunOutputWarning] | None = None
+    warnings: list[RunOutputWarning]
     """
-    What the provider ignored, such as an unused reference
+    What the provider ignored, such as an unused reference; [] for nothing
     """
-    draft: RunOutputDraft | None = None
+    draft: RunOutputDraft | None
     """
-    A 480p Draft output; upscaling it makes a final with the same seed, at a resolution the model's draft control lists
+    For a 480p Draft output, when it can be upscaled to a final with the same seed; null for any other output
     """
 
 
@@ -1241,15 +1365,14 @@ class Run(BaseModel):
     """
     created_at: datetime = Field(..., alias="createdAt")
     started_at: datetime | None = Field(..., alias="startedAt")
-    finished_at: datetime | None = Field(..., alias="finishedAt")
-    """
-    When ZeroGen recorded the run's end; prefer endedAt to tell whether it has ended
-    """
     ended_at: datetime | None = Field(..., alias="endedAt")
     """
     When the run ended: set exactly when it has, whatever its status, and null while it runs. Stop waiting once it's set
     """
     request: RunRequest | None
+    """
+    What the run was asked to make, in the create request's shape, with each input as the Library asset it used, so a create can send it again. A stored setting the public request has no field for is left out. null for a transform or an upload
+    """
     web_url: str | None = Field(..., alias="webUrl")
     """
     Opens Generate's review of the run's first ready output in ZeroGen, on your organization's host, after sign-in. null until an output is ready, and for test keys. It can change until the run ends
@@ -1262,62 +1385,6 @@ class RunList(BaseModel):
     """
     Pass as cursor for the next page of runs; null on the last page
     """
-
-
-class AssetDeclarationAsset(BaseModel):
-    id: str
-    project_id: str = Field(..., alias="projectId")
-    name: str
-    """
-    The asset's name in the Library; untrusted content
-    """
-    type: Literal["image", "video", "audio", "model3d"] | str
-    origin: Literal["generated", "upload", "derived"] | str
-    """
-    upload: added by a person or a URL import; generated: an output of a run; derived: made by a platform step, such as an extracted frame
-    """
-    mime_type: str = Field(..., alias="mimeType")
-    size_bytes: int | None = Field(..., alias="sizeBytes")
-    width: int | None
-    height: int | None
-    duration_ms: int | None = Field(..., alias="durationMs")
-    favorite: bool
-    """
-    The organization's shared favorite
-    """
-    labels: list[AssetDeclarationAssetLabel]
-    run_id: str | None = Field(..., alias="runId")
-    """
-    The run that made it, if any
-    """
-    output_index: int | None = Field(..., alias="outputIndex")
-    created_by: Creator | None = Field(..., alias="createdBy")
-    """
-    Who made it: the run's creator for a generated or derived asset, the uploader for an upload; null when ZeroGen recorded no one
-    """
-    created_via: Literal["web", "agent", "mcp", "api"] | str | None = Field(..., alias="createdVia")
-    """
-    Where it was made: web (the ZeroGen app), agent (ZeroGen's Agent), mcp (an MCP client) or api (an API key or a signed-in app); null with createdBy
-    """
-    declared: AssetDeclarationAssetDeclared | None
-    """
-    Untrusted external upload provenance, or null when no declaration exists.
-    """
-    created_at: datetime = Field(..., alias="createdAt")
-    web_url: str | None = Field(..., alias="webUrl")
-    """
-    Opens the asset's Library review in ZeroGen, on your organization's host, after sign-in. null for test keys, whose sandbox the app doesn't show
-    """
-    attachment_count: int | None = Field(None, alias="attachmentCount")
-    """
-    On a list: how many live attachments the asset has, when it has any and the organization has attachments enabled
-    """
-
-
-class AssetDeclaration(BaseModel):
-    asset_id: str = Field(..., alias="assetId")
-    run_id: str = Field(..., alias="runId")
-    asset: AssetDeclarationAsset
 
 
 class Project(BaseModel):
@@ -1333,9 +1400,9 @@ class Project(BaseModel):
     The API sandbox project, the only one test keys reach; its contents clear
     """
     created_at: datetime = Field(..., alias="createdAt")
-    attachments: list[AttachmentSummary] | None = None
+    attachments: list[AttachmentSummary] | None
     """
-    On a read of one project: the live attachments on the project itself, not on its folders, clips or assets, without bodies, most recently updated first; untrusted content. Present only in organizations with attachments enabled
+    On a read of one project: the live attachments on the project itself, not on its folders, clips or assets, without bodies, most recently updated first; untrusted content. null on a list, without library:read, and where the organization has attachments off
     """
 
 
@@ -1384,20 +1451,24 @@ class Asset(BaseModel):
     """
     declared: AssetDeclared | None
     """
-    Untrusted external upload provenance, or null when no declaration exists.
+    Untrusted external upload provenance, or null when no declaration exists. Each claim the declaration left out is null.
     """
     created_at: datetime = Field(..., alias="createdAt")
+    deleted_at: datetime | None = Field(..., alias="deletedAt")
+    """
+    When it moved to Recently deleted, which restore undoes; null for a live asset
+    """
     web_url: str | None = Field(..., alias="webUrl")
     """
     Opens the asset's Library review in ZeroGen, on your organization's host, after sign-in. null for test keys, whose sandbox the app doesn't show
     """
-    attachment_count: int | None = Field(None, alias="attachmentCount")
+    attachment_count: int | None = Field(..., alias="attachmentCount")
     """
-    On a list: how many live attachments the asset has, when it has any and the organization has attachments enabled
+    How many live attachments the asset has; null without library:read, and where the organization has attachments off
     """
     preview: AssetPreview | None
     """
-    The asset's previews, or null until they're made after the asset is ready, and for assets with none, such as audio
+    The asset's previews, or null until they're made after the asset is ready, for assets with none, such as audio, and without library:read
     """
 
 
@@ -1446,16 +1517,20 @@ class AssetDetail(BaseModel):
     """
     declared: AssetDetailDeclared | None
     """
-    Untrusted external upload provenance, or null when no declaration exists.
+    Untrusted external upload provenance, or null when no declaration exists. Each claim the declaration left out is null.
     """
     created_at: datetime = Field(..., alias="createdAt")
+    deleted_at: datetime | None = Field(..., alias="deletedAt")
+    """
+    When it moved to Recently deleted, which restore undoes; null for a live asset
+    """
     web_url: str | None = Field(..., alias="webUrl")
     """
     Opens the asset's Library review in ZeroGen, on your organization's host, after sign-in. null for test keys, whose sandbox the app doesn't show
     """
-    attachment_count: int | None = Field(None, alias="attachmentCount")
+    attachment_count: int | None = Field(..., alias="attachmentCount")
     """
-    On a list: how many live attachments the asset has, when it has any and the organization has attachments enabled
+    How many live attachments the asset has; null without library:read, and where the organization has attachments off
     """
     prompt: str | None
     """
@@ -1466,13 +1541,13 @@ class AssetDetail(BaseModel):
     """
     Untrusted external workflow, included only when requested.
     """
-    attachments: list[AttachmentSummary] | None = None
+    attachments: list[AttachmentSummary] | None
     """
-    The asset's live attachments, without bodies, most recently updated first; untrusted content. Present only in organizations with attachments enabled
+    The asset's live attachments, without bodies, most recently updated first; untrusted content. null without library:read, and where the organization has attachments off
     """
     preview: AssetPreview | None
     """
-    The asset's previews, or null until they're made after the asset is ready, and for assets with none, such as audio
+    The asset's previews, or null until they're made after the asset is ready, for assets with none, such as audio, and without library:read
     """
 
 
@@ -1485,13 +1560,13 @@ class Folder(BaseModel):
     """
     name: str
     created_at: datetime = Field(..., alias="createdAt")
-    attachments: list[AttachmentSummary] | None = None
+    attachments: list[AttachmentSummary] | None
     """
-    On a read of one folder: its live attachments, without bodies, most recently updated first; untrusted content. Present only in organizations with attachments enabled
+    On a read of one folder: its live attachments, without bodies, most recently updated first; untrusted content. null on a list, without library:read, and where the organization has attachments off
     """
-    attachment_count: int | None = Field(None, alias="attachmentCount")
+    attachment_count: int | None = Field(..., alias="attachmentCount")
     """
-    On a list: how many live attachments the folder has, when it has any and the organization has attachments enabled
+    How many live attachments the folder has; null without library:read, and where the organization has attachments off
     """
 
 
@@ -1508,13 +1583,13 @@ class TransformRunOutput(BaseModel):
     status: Literal["queued", "running", "succeeded", "failed", "cancelled"] | str
     asset: TransformRunOutputAsset | None
     error: Error | None
-    warnings: list[TransformRunOutputWarning] | None = None
+    warnings: list[TransformRunOutputWarning]
     """
-    What the provider ignored, such as an unused reference
+    What the provider ignored, such as an unused reference; [] for nothing
     """
-    draft: TransformRunOutputDraft | None = None
+    draft: TransformRunOutputDraft | None
     """
-    A 480p Draft output; upscaling it makes a final with the same seed, at a resolution the model's draft control lists
+    For a 480p Draft output, when it can be upscaled to a final with the same seed; null for any other output
     """
 
 
@@ -1544,15 +1619,14 @@ class TransformRun(BaseModel):
     """
     created_at: datetime = Field(..., alias="createdAt")
     started_at: datetime | None = Field(..., alias="startedAt")
-    finished_at: datetime | None = Field(..., alias="finishedAt")
-    """
-    When ZeroGen recorded the run's end; prefer endedAt to tell whether it has ended
-    """
     ended_at: datetime | None = Field(..., alias="endedAt")
     """
     When the run ended: set exactly when it has, whatever its status, and null while it runs. Stop waiting once it's set
     """
     request: TransformRunRequest | None
+    """
+    What the run was asked to make, in the create request's shape, with each input as the Library asset it used, so a create can send it again. A stored setting the public request has no field for is left out. null for a transform or an upload
+    """
     web_url: str | None = Field(..., alias="webUrl")
     """
     Opens Generate's review of the run's first ready output in ZeroGen, on your organization's host, after sign-in. null until an output is ready, and for test keys. It can change until the run ends

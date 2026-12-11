@@ -10,7 +10,6 @@ from typing_extensions import Unpack
 from .._options import PostRequestOptions, RequestOptions, without_idempotency_key
 from ..types import (
     Asset,
-    AssetDeclaration,
     AssetDelete,
     AssetDetail,
     AssetDownload,
@@ -92,6 +91,7 @@ def _search_query(
     origin: AssetOrigin | None,
     created_by: str | Sequence[str] | None,
     resolution: Resolution | Sequence[Resolution] | None,
+    deleted: bool | None,
     sort: Literal["newest", "oldest"] | None,
     limit: int | None,
     cursor: str | None,
@@ -99,13 +99,14 @@ def _search_query(
     return {
         "projectId": project_id,
         "folderId": folder_id,
-        "favorite": True if favorite else None,
+        "favorite": favorite,
         "labelId": _values(label_id),
         "q": q,
         "type": type,
         "origin": origin,
         "createdBy": _values(created_by),
         "resolution": _values(resolution),
+        "deleted": deleted,
         "sort": sort,
         "limit": limit,
         "cursor": cursor,
@@ -134,6 +135,7 @@ class Assets:
         origin: AssetOrigin | None = None,
         created_by: str | Sequence[str] | None = None,
         resolution: Resolution | Sequence[Resolution] | None = None,
+        deleted: bool | None = None,
         sort: Literal["newest", "oldest"] | None = None,
         limit: int | None = None,
         cursor: str | None = None,
@@ -147,7 +149,7 @@ class Assets:
             project_id: Only assets in this project.
             folder_id: Only assets directly in this folder, or `"unfiled"` for assets in no
                 folder; with `q`, also its subfolders. Needs `project_id`.
-            favorite: Only the organization's favorites.
+            favorite: True: only the organization's favorites; False: only assets that aren't.
             label_id: Only assets with any of these active labels.
             q: Searches asset names: at least two characters, and every one of the first eight
                 words must match, ignoring case.
@@ -156,6 +158,7 @@ class Assets:
             created_by: Only assets any of these users made, by the ID in an asset's
                 `created_by` or `me()`.
             resolution: Only assets in any of these resolution tiers.
+            deleted: True: only assets in Recently deleted, which `restore` brings back.
             sort: Order by creation; default newest.
             limit: Assets per page, up to 50; default 20.
             cursor: `next_cursor` from an earlier page, with the same filters.
@@ -173,6 +176,7 @@ class Assets:
                 origin,
                 created_by,
                 resolution,
+                deleted,
                 sort,
                 limit,
                 cursor,
@@ -210,14 +214,14 @@ class Assets:
         body: DeclareUploadRequest,
         /,
         **options: Unpack[PostRequestOptions],
-    ) -> AssetDeclaration:
+    ) -> Asset:
         """Declares, once, what an upload that became ready without a declaration was made
         from and with: `tool` and any of `sources`, `prompt`, `workflow`, `externalRef` and
         `occurredAt`. ZeroGen records the claim as a no-charge run without checking it. The
         asset's uploader, or an owner or admin, can declare it; needs `library:read` to declare
         `sources`."""
         return self._client._request(
-            AssetDeclaration.model_validate,
+            Asset.model_validate,
             "POST",
             f"{_path(asset_id)}/declaration",
             body=body,
@@ -443,6 +447,7 @@ class AsyncAssets:
         origin: AssetOrigin | None = None,
         created_by: str | Sequence[str] | None = None,
         resolution: Resolution | Sequence[Resolution] | None = None,
+        deleted: bool | None = None,
         sort: Literal["newest", "oldest"] | None = None,
         limit: int | None = None,
         cursor: str | None = None,
@@ -456,7 +461,7 @@ class AsyncAssets:
             project_id: Only assets in this project.
             folder_id: Only assets directly in this folder, or `"unfiled"` for assets in no
                 folder; with `q`, also its subfolders. Needs `project_id`.
-            favorite: Only the organization's favorites.
+            favorite: True: only the organization's favorites; False: only assets that aren't.
             label_id: Only assets with any of these active labels.
             q: Searches asset names: at least two characters, and every one of the first eight
                 words must match, ignoring case.
@@ -465,6 +470,7 @@ class AsyncAssets:
             created_by: Only assets any of these users made, by the ID in an asset's
                 `created_by` or `me()`.
             resolution: Only assets in any of these resolution tiers.
+            deleted: True: only assets in Recently deleted, which `restore` brings back.
             sort: Order by creation; default newest.
             limit: Assets per page, up to 50; default 20.
             cursor: `next_cursor` from an earlier page, with the same filters.
@@ -482,6 +488,7 @@ class AsyncAssets:
                 origin,
                 created_by,
                 resolution,
+                deleted,
                 sort,
                 limit,
                 cursor,
@@ -519,14 +526,14 @@ class AsyncAssets:
         body: DeclareUploadRequest,
         /,
         **options: Unpack[PostRequestOptions],
-    ) -> AssetDeclaration:
+    ) -> Asset:
         """Declares, once, what an upload that became ready without a declaration was made
         from and with: `tool` and any of `sources`, `prompt`, `workflow`, `externalRef` and
         `occurredAt`. ZeroGen records the claim as a no-charge run without checking it. The
         asset's uploader, or an owner or admin, can declare it; needs `library:read` to declare
         `sources`."""
         return await self._client._request(
-            AssetDeclaration.model_validate,
+            Asset.model_validate,
             "POST",
             f"{_path(asset_id)}/declaration",
             body=body,

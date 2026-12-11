@@ -10,7 +10,7 @@ class CreateRunRequestInputs(TypedDict, closed=True):
     role: Literal[
         "source", "reference", "face-reference", "start-frame", "end-frame", "keyframe", "mask"
     ]
-    asset: str
+    assetId: str
     """
     Library asset ID
     """
@@ -161,14 +161,14 @@ class CreateRunRequest(TypedDict, closed=True):
 
 
 class CreateUploadRequestSource(TypedDict, closed=True):
-    asset: str
+    assetId: str
     """
     An existing readable Library asset; this claim is not verified.
     """
     role: NotRequired[
         Literal[
             "source",
-            "initial-frame",
+            "start-frame",
             "end-frame",
             "keyframe",
             "reference",
@@ -239,7 +239,7 @@ class CreateUploadRequest(TypedDict, closed=True):
     Add the asset to this folder in the project.
     """
     filename: str
-    contentType: Literal[
+    mimeType: Literal[
         "audio/aac",
         "audio/aiff",
         "audio/flac",
@@ -284,14 +284,14 @@ class CreateUploadRequest(TypedDict, closed=True):
 
 
 class DeclareUploadRequestSource(TypedDict, closed=True):
-    asset: str
+    assetId: str
     """
     An existing readable Library asset; this claim is not verified.
     """
     role: NotRequired[
         Literal[
             "source",
-            "initial-frame",
+            "start-frame",
             "end-frame",
             "keyframe",
             "reference",
@@ -354,10 +354,6 @@ class AssetBatchRequest(TypedDict, closed=True):
     """
     Up to 100 assets
     """
-
-
-class RestoreFolderRequest(TypedDict, closed=True):
-    eventId: str
 
 
 class CreateFolderRequest(TypedDict, closed=True):
@@ -954,6 +950,13 @@ class RestoreAttachmentRequest(TypedDict, closed=True):
     expectedVersion: int
 
 
+class AttachClipVersionRequest(TypedDict, closed=True):
+    assetId: str
+    """
+    A ready Library image or video, from any of the organization's projects
+    """
+
+
 ImportFromBucketRequestPath: TypeAlias = str
 
 
@@ -977,7 +980,7 @@ class ExportToBucketRequest(TypedDict, closed=True):
     """
     The asset to export
     """
-    folder: NotRequired[str]
+    destinationPath: NotRequired[str]
     """
     The destination folder, relative to the connection; empty or left out for its top folder. It need not exist yet.
     """

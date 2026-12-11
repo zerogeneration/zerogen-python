@@ -22,8 +22,8 @@ if TYPE_CHECKING:
     from .._pagination import AsyncPaginator, Page
 
 
-def _path(connection_id: str) -> str:
-    return f"/bucket-connections/{quote(connection_id, safe='')}"
+def _path(bucket_connection_id: str) -> str:
+    return f"/bucket-connections/{quote(bucket_connection_id, safe='')}"
 
 
 class BucketConnections:
@@ -45,7 +45,7 @@ class BucketConnections:
 
     def files(
         self,
-        connection_id: str,
+        bucket_connection_id: str,
         /,
         *,
         path: str | None = None,
@@ -66,14 +66,14 @@ class BucketConnections:
         """
         return self._client._list(
             BucketEntryList.model_validate,
-            f"{_path(connection_id)}/files",
+            f"{_path(bucket_connection_id)}/files",
             {"path": path, "cursor": cursor},
             options,
         )
 
     def import_files(
         self,
-        connection_id: str,
+        bucket_connection_id: str,
         body: ImportFromBucketRequest,
         /,
         **options: Unpack[PostRequestOptions],
@@ -87,14 +87,14 @@ class BucketConnections:
         return self._client._request(
             BucketImport.model_validate,
             "POST",
-            f"{_path(connection_id)}/import",
+            f"{_path(bucket_connection_id)}/import",
             body=body,
             options=options,
         )
 
     def export_asset(
         self,
-        connection_id: str,
+        bucket_connection_id: str,
         body: ExportToBucketRequest,
         /,
         **options: Unpack[PostRequestOptions],
@@ -107,7 +107,7 @@ class BucketConnections:
         return self._client._request(
             BucketExport.model_validate,
             "POST",
-            f"{_path(connection_id)}/export",
+            f"{_path(bucket_connection_id)}/export",
             body=body,
             options=options,
         )
@@ -132,7 +132,7 @@ class AsyncBucketConnections:
 
     def files(
         self,
-        connection_id: str,
+        bucket_connection_id: str,
         /,
         *,
         path: str | None = None,
@@ -153,14 +153,14 @@ class AsyncBucketConnections:
         """
         return self._client._list(
             BucketEntryList.model_validate,
-            f"{_path(connection_id)}/files",
+            f"{_path(bucket_connection_id)}/files",
             {"path": path, "cursor": cursor},
             options,
         )
 
     async def import_files(
         self,
-        connection_id: str,
+        bucket_connection_id: str,
         body: ImportFromBucketRequest,
         /,
         **options: Unpack[PostRequestOptions],
@@ -174,14 +174,14 @@ class AsyncBucketConnections:
         return await self._client._request(
             BucketImport.model_validate,
             "POST",
-            f"{_path(connection_id)}/import",
+            f"{_path(bucket_connection_id)}/import",
             body=body,
             options=options,
         )
 
     async def export_asset(
         self,
-        connection_id: str,
+        bucket_connection_id: str,
         body: ExportToBucketRequest,
         /,
         **options: Unpack[PostRequestOptions],
@@ -194,7 +194,7 @@ class AsyncBucketConnections:
         return await self._client._request(
             BucketExport.model_validate,
             "POST",
-            f"{_path(connection_id)}/export",
+            f"{_path(bucket_connection_id)}/export",
             body=body,
             options=options,
         )

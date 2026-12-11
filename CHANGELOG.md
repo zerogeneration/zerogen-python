@@ -1,17 +1,43 @@
 # Changelog
 
-## 0.6.0rc1
+## 0.6.0
 
-A pre-release, for building against ZeroGen's staging API before Sign in with
-ZeroGen reaches production. Install it by its version,
-`pip install zerogen==0.6.0rc1`. It doesn't yet know ZeroGen's own apps, so
-signing in takes the client ID ZeroGen gives you as `client_id`
-(`--client-id` for `zerogen login`), and the staging API's address as
-`base_url` or `ZEROGEN_BASE_URL`.
+This release follows the API's one name for each idea, and breaks code
+written for 0.5: the API took the new names without aliases, so 0.5's uploads
+and run reads fail against it, and 0.6 can't read an older deployment of the
+API. It also adds Sign in with ZeroGen and Story clips.
 
-This release needs the API's Sign in with ZeroGen contract: `me()` reads the
-new `app` and `organizations` fields, so it can't read an older deployment of
-the API.
+### Migrating from 0.5
+
+Request bodies keep the API's own field names; responses use snake_case.
+
+| 0.5 | 0.6 |
+| --- | --- |
+| A run input's and a declaration source's `"asset"` | `"assetId"` |
+| A quote input's `asset` | `asset_id` |
+| `Run.finished_at` | `ended_at` |
+| `uploads.upload(file, content_type=...)` and `"contentType"` | `mime_type=...` and `"mimeType"` |
+| `ReadyUpload.asset_id` and `Upload.asset_id` | `input_asset_id` |
+| A declaration's role `"initial-frame"` | `"start-frame"` |
+| `assets.declare` returning an `AssetDeclaration` | it returns the `Asset` |
+| `assets.search(favorite=False)` sent no filter | it lists only assets that aren't favorites |
+| `assets.delete` returning `asset_id` and `project_id` | `id` |
+| `LineageAsset.asset_id` and `deleted` | `id` and `deleted_at` |
+| `AssetFolder.folder_id` | `id` |
+| `folders.delete(folder_id, assets="trash")` | `assets="delete"` |
+| `FolderDelete`'s `folder_id`, `event_id` and `undo_until` | `id`, `deleted_at` and `restorable_until_at`, 30 days later |
+| `folders.restore({"eventId": ...})`, returning a `FolderRestore` | `folders.restore(folder_id)`, returning the `Folder` |
+| An attachment's `attachment_id`, `bytes` and `saved_at` | `id`, `size_bytes` and `updated_at` |
+| An attachment version's `saved_by` | `updated_by`, `updated_via` and `updated_via_client` |
+| `attachments.create`, `revise` and `restore` returning a receipt with `outcome` | they return the `Attachment` |
+| `attachments.delete` returning `outcome`, `project_id` and `version` | `id` and `deleted_at` |
+| `attachments.versions` pages of `AttachmentVersions` | `AttachmentVersionList` |
+| `Label.archived` | `archived_at`, None while active |
+| `labels.list(include_archived=True)`, listing both kinds | `labels.list(archived=True)`, listing only archived labels |
+| A bucket file's `type` and `content_type` | `kind` and `mime_type` |
+| `export_asset(bucket_connection_id, {"folder": ...})` | `{"destinationPath": ...}` |
+
+### Changes
 
 - Sign in with ZeroGen: `zerogen login` and `zerogen logout`, and `login`,
   `logout` and `start_login` from Python, sign a person in through a browser
@@ -24,6 +50,18 @@ the API.
   `organizations`, every organization the credential can act in.
 - `pip install "zerogen[keyring]"` keeps the sign-in in the operating system's
   keychain.
+- Story clips: `clips.list`, `get` and `versions` read a project's clips and
+  their versions, and `clips.attach_version` adds a ready Library image or
+  video as a clip's newest version, with the `story:read` and `story:edit`
+  scopes.
+- `assets.search` takes `deleted=True` for assets in Recently deleted, and
+  each asset has `deleted_at`.
+- `me().user` has the person's `name`.
+- Fields the API used to leave out are now present: a run output's `warnings`
+  and `draft`, a run's `hold`, an upload's `folder`, an asset's `declared`
+  and `attachment_count`, a label's `asset_count`, and an error's `param` and
+  `details`, as empty, zero or None.
+- Types from the current API, including new models.
 
 ## 0.5.0
 

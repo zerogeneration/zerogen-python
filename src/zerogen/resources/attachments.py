@@ -8,14 +8,11 @@ from typing_extensions import Unpack
 from .._options import PostRequestOptions, RequestOptions
 from ..types import (
     Attachment,
-    AttachmentCreate,
     AttachmentDelete,
     AttachmentDetail,
     AttachmentList,
-    AttachmentRestore,
-    AttachmentRevise,
     AttachmentVersion,
-    AttachmentVersions,
+    AttachmentVersionList,
     CreateAttachmentRequest,
     RestoreAttachmentRequest,
     ReviseAttachmentRequest,
@@ -99,15 +96,15 @@ class Attachments:
 
     def create(
         self, body: CreateAttachmentRequest, /, **options: Unpack[PostRequestOptions]
-    ) -> AttachmentCreate:
+    ) -> Attachment:
         """Saves text on `projectId`, or on one of its folders, Story clips or assets with
         `folderId`, `clipId` or `assetId`: at most one. `description` says what the attachment
         holds and when to read it, and reads of the parent list it in place of the text, which
         holds up to 64 KiB of UTF-8. The same title, description and text on the same parent
-        return the existing attachment with `outcome` `"unchanged"`; the same title with other
+        return the existing attachment unchanged; the same title with other
         text is refused."""
         return self._client._request(
-            AttachmentCreate.model_validate, "POST", "/attachments", body=body, options=options
+            Attachment.model_validate, "POST", "/attachments", body=body, options=options
         )
 
     def revise(
@@ -116,14 +113,14 @@ class Attachments:
         body: ReviseAttachmentRequest,
         /,
         **options: Unpack[PostRequestOptions],
-    ) -> AttachmentRevise:
+    ) -> Attachment:
         """Saves a new `title`, `description` or `body`, or any of them together, as a new
         version; a field left out keeps its value. `expectedVersion` must be the current version, or
         the API refuses it with `409 version_conflict` and the current version in the error's
-        `details["currentVersion"]`: read it again and merge your change. The same text returns
-        `outcome` `"unchanged"`."""
+        `details["currentVersion"]`: read it again and merge your change. The same text saves
+        no new version."""
         return self._client._request(
-            AttachmentRevise.model_validate,
+            Attachment.model_validate,
             "PATCH",
             _path(attachment_id),
             body=body,
@@ -158,12 +155,12 @@ class Attachments:
         body: RestoreAttachmentRequest,
         /,
         **options: Unpack[PostRequestOptions],
-    ) -> AttachmentRestore:
+    ) -> Attachment:
         """Copies a saved `version` into a new version and undoes a deletion.
         `expectedVersion` is the current version, a deletion's included; another is refused
         with `409 version_conflict`."""
         return self._client._request(
-            AttachmentRestore.model_validate,
+            Attachment.model_validate,
             "POST",
             f"{_path(attachment_id)}/restore",
             body=body,
@@ -187,7 +184,7 @@ class Attachments:
             cursor: `next_cursor` from an earlier page.
         """
         return self._client._list(
-            AttachmentVersions.model_validate,
+            AttachmentVersionList.model_validate,
             f"{_path(attachment_id)}/versions",
             {"limit": limit, "cursor": cursor},
             options,
@@ -263,15 +260,15 @@ class AsyncAttachments:
 
     async def create(
         self, body: CreateAttachmentRequest, /, **options: Unpack[PostRequestOptions]
-    ) -> AttachmentCreate:
+    ) -> Attachment:
         """Saves text on `projectId`, or on one of its folders, Story clips or assets with
         `folderId`, `clipId` or `assetId`: at most one. `description` says what the attachment
         holds and when to read it, and reads of the parent list it in place of the text, which
         holds up to 64 KiB of UTF-8. The same title, description and text on the same parent
-        return the existing attachment with `outcome` `"unchanged"`; the same title with other
+        return the existing attachment unchanged; the same title with other
         text is refused."""
         return await self._client._request(
-            AttachmentCreate.model_validate, "POST", "/attachments", body=body, options=options
+            Attachment.model_validate, "POST", "/attachments", body=body, options=options
         )
 
     async def revise(
@@ -280,14 +277,14 @@ class AsyncAttachments:
         body: ReviseAttachmentRequest,
         /,
         **options: Unpack[PostRequestOptions],
-    ) -> AttachmentRevise:
+    ) -> Attachment:
         """Saves a new `title`, `description` or `body`, or any of them together, as a new
         version; a field left out keeps its value. `expectedVersion` must be the current version, or
         the API refuses it with `409 version_conflict` and the current version in the error's
-        `details["currentVersion"]`: read it again and merge your change. The same text returns
-        `outcome` `"unchanged"`."""
+        `details["currentVersion"]`: read it again and merge your change. The same text saves
+        no new version."""
         return await self._client._request(
-            AttachmentRevise.model_validate,
+            Attachment.model_validate,
             "PATCH",
             _path(attachment_id),
             body=body,
@@ -322,12 +319,12 @@ class AsyncAttachments:
         body: RestoreAttachmentRequest,
         /,
         **options: Unpack[PostRequestOptions],
-    ) -> AttachmentRestore:
+    ) -> Attachment:
         """Copies a saved `version` into a new version and undoes a deletion.
         `expectedVersion` is the current version, a deletion's included; another is refused
         with `409 version_conflict`."""
         return await self._client._request(
-            AttachmentRestore.model_validate,
+            Attachment.model_validate,
             "POST",
             f"{_path(attachment_id)}/restore",
             body=body,
@@ -351,7 +348,7 @@ class AsyncAttachments:
             cursor: `next_cursor` from an earlier page.
         """
         return self._client._list(
-            AttachmentVersions.model_validate,
+            AttachmentVersionList.model_validate,
             f"{_path(attachment_id)}/versions",
             {"limit": limit, "cursor": cursor},
             options,

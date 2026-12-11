@@ -97,7 +97,13 @@ def test_create_and_wait_returns_a_run_that_ended_within_the_create(
 ) -> None:
     failed = run_body(
         status="failed",
-        error={"code": "provider_error", "message": "The provider failed.", "retryable": True},
+        error={
+            "code": "provider_error",
+            "message": "The provider failed.",
+            "param": None,
+            "retryable": True,
+            "details": None,
+        },
     )
     zerogen, calls = make_client(json_response(failed))
     ended = run(zerogen.runs.create_and_wait({"model": "openai/gpt-image-2/generate"}))
@@ -274,7 +280,7 @@ def test_reads_what_a_run_is_and_what_it_was_asked(make_client: MakeClient) -> N
     request = {
         "model": "google/nano-banana-2/edit",
         "prompt": "Make it dusk",
-        "inputs": [{"role": "source", "asset": "a0"}],
+        "inputs": [{"role": "source", "assetId": "a0"}],
         "continuation": "none",
     }
     zerogen, calls = make_client(
@@ -293,7 +299,7 @@ def test_reads_what_a_run_is_and_what_it_was_asked(make_client: MakeClient) -> N
 def test_quotes_with_the_inputs_a_create_would_use(make_client: MakeClient) -> None:
     quote = {
         "model": "a/b/edit",
-        "inputs": [{"role": "source", "asset": "a9"}],
+        "inputs": [{"role": "source", "assetId": "a9"}],
         "billing": {"mode": "platform", "quotedMicroUsd": 42000},
     }
     zerogen, calls = make_client(json_response(quote))
@@ -302,7 +308,7 @@ def test_quotes_with_the_inputs_a_create_would_use(make_client: MakeClient) -> N
             {"model": "a/b/edit", "inputs": [{"role": "source", "url": "https://x.test/a.png"}]}
         )
     )
-    assert [(i.role, i.asset) for i in priced.inputs] == [("source", "a9")]
+    assert [(i.role, i.asset_id) for i in priced.inputs] == [("source", "a9")]
     assert priced.billing.quoted_micro_usd == 42000
     assert calls[0].url == "https://api.zerogen.com/v1/runs/quote"
 
@@ -430,17 +436,17 @@ def test_uploads_bytes_to_the_target_without_the_api_key_then_completes(
     make_client: MakeClient,
 ) -> None:
     zerogen, calls = make_client(
-        json_response(upload(status="upload_required", assetId=None, upload=TARGET), 201),
+        json_response(upload(status="upload_required", inputAssetId=None, upload=TARGET), 201),
         httpx.Response(200),
-        json_response(upload(assetId="a1")),
+        json_response(upload(inputAssetId="a1")),
     )
     ready = run(zerogen.uploads.upload(HELLO, filename="shot.PNG", project_id="p1"))
-    asset_id: str = ready.asset_id
+    asset_id: str = ready.input_asset_id
     assert asset_id == "a1"
     assert ready.status == "ready"
     assert calls[0].json() == {
         "filename": "shot.PNG",
-        "contentType": "image/png",
+        "mimeType": "image/png",
         "sizeBytes": 5,
         "sha256": HELLO_SHA256,
         "projectId": "p1",
@@ -461,7 +467,7 @@ def test_streams_a_path_again_when_the_target_asks_for_a_retry(
     path = tmp_path / "storyboard.png"
     path.write_bytes(content)
     zerogen, calls = make_client(
-        json_response(upload(status="upload_required", assetId=None, upload=TARGET), 201),
+        json_response(upload(status="upload_required", inputAssetId=None, upload=TARGET), 201),
         httpx.Response(503, headers={"Retry-After": "0"}),
         httpx.Response(200),
         json_response(upload()),
@@ -479,7 +485,7 @@ def test_uploads_a_file_object_from_where_it_stands(make_client: MakeClient) -> 
     file = io.BytesIO(b"skip:" + HELLO)
     file.seek(5)
     zerogen, calls = make_client(
-        json_response(upload(status="upload_required", assetId=None, upload=TARGET), 201),
+        json_response(upload(status="upload_required", inputAssetId=None, upload=TARGET), 201),
         httpx.Response(200),
         json_response(upload()),
     )
@@ -494,13 +500,13 @@ def test_reuses_an_identical_file_the_project_already_has(
 ) -> None:
     path = tmp_path / "clip.mov"
     path.write_bytes(HELLO)
-    zerogen, calls = make_client(json_response(upload(assetId="a0")))
+    zerogen, calls = make_client(json_response(upload(inputAssetId="a0")))
     with path.open("rb") as file:
         ready = run(zerogen.uploads.upload(file))
-    assert ready.asset_id == "a0"
+    assert ready.input_asset_id == "a0"
     assert not ready.declaration_recorded
     assert calls[0].json()["filename"] == "clip.mov"
-    assert calls[0].json()["contentType"] == "video/quicktime"
+    assert calls[0].json()["mimeType"] == "video/quicktime"
     assert len(calls) == 1
 
 
@@ -529,9 +535,9 @@ NAMING: CreateUploadRequestNaming = {
 
 def test_declares_with_the_upload_and_names_the_new_asset(make_client: MakeClient) -> None:
     zerogen, calls = make_client(
-        json_response(upload(status="upload_required", assetId=None, upload=TARGET), 201),
+        json_response(upload(status="upload_required", inputAssetId=None, upload=TARGET), 201),
         httpx.Response(200),
-        json_response(upload(assetId="a1", runId="g9")),
+        json_response(upload(inputAssetId="a1", runId="g9")),
     )
     ready = run(
         zerogen.uploads.upload(
@@ -545,7 +551,7 @@ def test_declares_with_the_upload_and_names_the_new_asset(make_client: MakeClien
     assert ready.run_id == "g9"
     assert calls[0].json() == {
         "filename": "save.png",
-        "contentType": "image/png",
+        "mimeType": "image/png",
         "sizeBytes": 5,
         "sha256": HELLO_SHA256,
         **DECLARATION,
@@ -555,8 +561,10 @@ def test_declares_with_the_upload_and_names_the_new_asset(make_client: MakeClien
 
 
 def test_declares_the_identical_file_the_project_already_had(make_client: MakeClient) -> None:
-    declaration = {"assetId": "a0", "runId": "g9", "asset": asset("a0", declared=declared())}
-    zerogen, calls = make_client(json_response(upload(assetId="a0")), json_response(declaration))
+    declaration = asset("a0", runId="g9", declared=declared())
+    zerogen, calls = make_client(
+        json_response(upload(inputAssetId="a0")), json_response(declaration)
+    )
     ready = run(
         zerogen.uploads.upload(
             HELLO,
@@ -565,7 +573,7 @@ def test_declares_the_identical_file_the_project_already_had(make_client: MakeCl
             naming=NAMING,
         )
     )
-    assert ready.asset_id == "a0"
+    assert ready.input_asset_id == "a0"
     assert ready.declaration_recorded
     assert ready.run_id is None
     declare = calls[1]
@@ -590,9 +598,9 @@ def test_keeps_a_reused_files_lineage_when_it_cant_take_the_declaration(
     make_client: MakeClient, status: int, code: str, param: str | None, reason: str | None
 ) -> None:
     zerogen, calls = make_client(
-        json_response(upload(status="upload_required", assetId=None, upload=TARGET), 201),
+        json_response(upload(status="upload_required", inputAssetId=None, upload=TARGET), 201),
         httpx.Response(200),
-        json_response(upload(assetId="a0")),
+        json_response(upload(inputAssetId="a0")),
         api_error(status, code, param=param, details={"reason": reason} if reason else None),
     )
     ready = run(
@@ -602,7 +610,7 @@ def test_keeps_a_reused_files_lineage_when_it_cant_take_the_declaration(
             declaration=DECLARATION,
         )
     )
-    assert ready.asset_id == "a0"
+    assert ready.input_asset_id == "a0"
     assert not ready.declaration_recorded
     assert calls[3].url == "https://api.zerogen.com/v1/assets/a0/declaration"
 
@@ -614,7 +622,8 @@ def test_reports_a_declaration_refused_for_a_permission_other_than_the_uploaders
     make_client: MakeClient, details: dict[str, Any] | None
 ) -> None:
     zerogen, _ = make_client(
-        json_response(upload(assetId="a0")), api_error(403, "permission_denied", details=details)
+        json_response(upload(inputAssetId="a0")),
+        api_error(403, "permission_denied", details=details),
     )
     error = raises(
         ZeroGenError,
@@ -626,7 +635,7 @@ def test_reports_a_declaration_refused_for_a_permission_other_than_the_uploaders
 
 def test_reports_a_declaration_the_api_fails_for_another_reason(make_client: MakeClient) -> None:
     zerogen, _ = make_client(
-        json_response(upload(assetId="a0")), api_error(400, "validation_failed", param="tool")
+        json_response(upload(inputAssetId="a0")), api_error(400, "validation_failed", param="tool")
     )
     error = raises(
         ZeroGenError,
@@ -643,14 +652,14 @@ def test_needs_a_name_and_a_type_it_can_send(make_client: MakeClient) -> None:
     zerogen, calls = make_client()
     with pytest.raises(ValueError, match="filename"):
         run(zerogen.uploads.upload(HELLO))
-    with pytest.raises(ValueError, match="content_type"):
+    with pytest.raises(ValueError, match="mime_type"):
         run(zerogen.uploads.upload(HELLO, filename="notes.txt"))
     assert calls == []
 
 
 def test_reports_a_target_that_refuses_the_bytes(make_client: MakeClient) -> None:
     zerogen, calls = make_client(
-        json_response(upload(status="upload_required", assetId=None, upload=TARGET), 201),
+        json_response(upload(status="upload_required", inputAssetId=None, upload=TARGET), 201),
         httpx.Response(403, text="<Error><Code>AccessDenied</Code></Error>"),
     )
     error = raises(Exception, lambda: zerogen.uploads.upload(HELLO, filename="hello.png"))
