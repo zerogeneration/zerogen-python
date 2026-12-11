@@ -92,7 +92,8 @@ class TokenStore(Protocol):
 
 class FileTokenStore:
     """Keeps a sign-in in a file that only its user can read, and locks it with a file beside
-    it."""
+    it. On Windows the file takes its folder's permissions instead, so keep it in a folder
+    that only its user can read, such as one in `%APPDATA%`."""
 
     path: Path
 
