@@ -432,6 +432,12 @@ def test_returns_a_list_as_its_first_page(make_client: MakeClient) -> None:
     assert not last.has_next_page()
 
 
+def test_lists_video_models_that_cant_generate_audio(make_client: MakeClient) -> None:
+    zerogen, calls = make_client(json_response({"data": [], "nextCursor": None}))
+    first_page(zerogen.models.list(audio=False))
+    assert calls[0].url == "https://api.zerogen.com/v1/models?audio=false"
+
+
 def test_uploads_bytes_to_the_target_without_the_api_key_then_completes(
     make_client: MakeClient,
 ) -> None:

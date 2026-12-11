@@ -32,7 +32,7 @@ def _query(
         "operation": operation,
         "q": q,
         "frames": frames,
-        "audio": True if audio else None,
+        "audio": audio,
         "referenceKind": reference_kind,
         "limit": limit,
         "cursor": cursor,
@@ -64,7 +64,8 @@ class Models:
                 as `edit` or `text-to-video`.
             q: Searches model IDs and labels, including the maker and related operations.
             frames: Only video models accepting at least these frame slots.
-            audio: Only video models that can generate audio.
+            audio: True: only video models that can generate audio; False: only video models
+                that can't.
             reference_kind: Only models accepting reference media of this kind.
             limit: Models per page, up to 50; default 20.
             cursor: `next_cursor` from an earlier page, with the same filters.
@@ -107,7 +108,8 @@ class AsyncModels:
                 as `edit` or `text-to-video`.
             q: Searches model IDs and labels, including the maker and related operations.
             frames: Only video models accepting at least these frame slots.
-            audio: Only video models that can generate audio.
+            audio: True: only video models that can generate audio; False: only video models
+                that can't.
             reference_kind: Only models accepting reference media of this kind.
             limit: Models per page, up to 50; default 20.
             cursor: `next_cursor` from an earlier page, with the same filters.
