@@ -256,7 +256,21 @@ def test_uses_zerogens_own_app_for_the_address_and_mode(
     assert form(fake.calls[2])["client_id"] == "zg_test"
 
 
-def test_needs_a_client_id_where_zerogen_has_no_app() -> None:
+@pytest.mark.parametrize(
+    ("test", "client_id"),
+    [(False, "client_01M9HXZHJ3R5A8GFD3842S48YY"), (True, "client_01M9HXZHR24R4301EHXACSX46F")],
+    ids=["live", "test"],
+)
+def test_signs_in_to_production_with_zerogens_own_sdk_app(
+    clock: Clock, test: bool, client_id: str
+) -> None:
+    fake = Fake([json_response(RESOURCE), json_response(SERVER), json_response(DEVICE)])
+    start_login(test=test, http_client=http(fake))
+    assert form(fake.calls[2])["client_id"] == client_id
+
+
+def test_needs_a_client_id_where_zerogen_has_no_app(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(login_module, "_APPS", {})
     fake = Fake([json_response(RESOURCE), json_response(SERVER)])
     error = raises(LoginError, lambda: start_login(http_client=http(fake)))
     assert error.code == "login_unavailable"
