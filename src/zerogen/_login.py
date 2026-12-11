@@ -41,7 +41,12 @@ _SCOPES = (
 """What `login` asks for by default: every API scope but `library:delete`, which ZeroGen's own
 apps aren't registered for."""
 
-_APPS: dict[str, dict[str, str]] = {}
+_APPS: dict[str, dict[str, str]] = {
+    "https://api.zerogen.com/v1": {
+        "live": "client_01M9HXZHJ3R5A8GFD3842S48YY",
+        "test": "client_01M9HXZHR24R4301EHXACSX46F",
+    },
+}
 """ZeroGen's own apps' client IDs for each API address, live and test, which `login` uses
 without a `client_id`."""
 
