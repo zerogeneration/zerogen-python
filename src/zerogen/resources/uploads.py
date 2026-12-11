@@ -229,6 +229,20 @@ class _Piece:
     url: str
 
 
+@dataclass(frozen=True)
+class _Signed:
+    """A target to send bytes to, and the API response that signed it."""
+
+    target: UploadTarget
+    response: httpx.Response
+
+
+def _signed(upload: Upload, response: httpx.Response) -> _Signed | None:
+    if upload.status != "upload_required" or upload.upload is None:
+        return None
+    return _Signed(upload.upload, response)
+
+
 def _pieces(target: UploadTarget, file: _File) -> list[_Piece]:
     if isinstance(target, UploadPartsTarget):
         pieces = [_Piece(part.offset_bytes, part.size_bytes, part.url) for part in target.parts]
@@ -297,14 +311,23 @@ def _cant_reissue(upload_id: str, resuming: bool, cause: ZeroGenError) -> ZeroGe
     return ZeroGenError(message, status=cause.status, code=cause.code, headers=cause.headers)
 
 
+def _unexpected(message: str, response: httpx.Response) -> ZeroGenError:
+    """The error for an upload the API left where this library can't take it further, with
+    the status and headers of the API's last response."""
+    return ZeroGenError(
+        message, status=response.status_code, code="unexpected_response", headers=response.headers
+    )
+
+
 def _settled(upload: Upload, response: httpx.Response) -> ReadyUpload:
     if upload.status == "ready":
-        return _ready(upload)
+        return _ready(upload, response)
     if upload.status == "failed":
         raise UploadFailedError(upload, response)
-    raise RuntimeError(
+    raise _unexpected(
         f"Upload {upload.id} stopped processing as {upload.status!r}, a status this version of "
-        "the library doesn't know."
+        "the library doesn't know.",
+        response,
     )
 
 
@@ -358,9 +381,9 @@ def _refused(error: ZeroGenError) -> bool:
     )
 
 
-def _ready(upload: Upload) -> ReadyUpload:
+def _ready(upload: Upload, response: httpx.Response) -> ReadyUpload:
     if upload.status != "ready" or upload.input_asset_id is None:
-        raise RuntimeError(f"Upload {upload.id} isn't ready.")
+        raise _unexpected(f"Upload {upload.id} isn't ready.", response)
     return ReadyUpload.model_validate(upload.model_dump(by_alias=True))
 
 
@@ -441,16 +464,18 @@ class Uploads:
             naming,
         )
         stop.check(None)
-        upload = self._client._request(
+        upload, response = self._client._request_with_response(
             Upload.model_validate, "POST", "/uploads", body=body, options=options
         )
         if on_created is not None:
             on_created(upload)
         if upload.status == "ready":
-            ready = _ready(upload)
+            ready = _ready(upload, response)
         else:
             if upload.status == "upload_required":
-                self._send(upload.id, upload.upload, source, part_concurrency, stop, options)
+                self._send(
+                    upload.id, _signed(upload, response), source, part_concurrency, stop, options
+                )
             ready = self._finish(upload.id, source, part_concurrency, stop, options)
         if declaration is None:
             return ready
@@ -510,12 +535,14 @@ class Uploads:
         options: RequestOptions,
         *,
         resuming: bool = False,
-    ) -> UploadTarget | None:
+    ) -> _Signed | None:
         """A new target for the parts still missing, or None when the upload no longer waits
         for bytes. An API without targets answers 404, which ends the upload with an error that
         says so, caused by the storage refusal that asked for a target, if there was one."""
         try:
-            upload = self.reissue_target(upload_id, **options)
+            upload, response = self._client._request_with_response(
+                Upload.model_validate, "POST", f"{_path(upload_id)}/target", options=options
+            )
         except ZeroGenError as error:
             if _not_waiting(error):
                 return None
@@ -523,31 +550,31 @@ class Uploads:
                 cause = refusal if refusal is not None else error
                 raise _cant_reissue(upload_id, resuming, cause) from cause
             raise
-        return upload.upload if upload.status == "upload_required" else None
+        return _signed(upload, response)
 
     def _send(
         self,
         upload_id: str,
-        target: UploadTarget | None,
+        signed: _Signed | None,
         source: _File,
         part_concurrency: int,
         stop: _Stop,
         options: RequestOptions,
     ) -> None:
-        """Sends the file's bytes to `target`, and to new targets while each round of sending
-        stores a part."""
+        """Sends the file's bytes to `signed`'s target, and to new targets while each round of
+        sending stores a part."""
         idle = 0
         refusal: ZeroGenError | None = None
         while True:
-            if target is None:
-                target = self._reissue(upload_id, refusal, options)
-                if target is None:
+            if signed is None:
+                signed = self._reissue(upload_id, refusal, options)
+                if signed is None:
                     return
-            pieces = _pieces(target, source)
+            pieces = _pieces(signed.target, source)
             if not pieces:
                 return
             stored, refusal = self._send_round(
-                upload_id, target, pieces, source, part_concurrency, stop, options
+                upload_id, signed.target, pieces, source, part_concurrency, stop, options
             )
             if stored == len(pieces):
                 return
@@ -555,11 +582,12 @@ class Uploads:
             if idle >= _IDLE_ROUNDS:
                 if refusal is not None:
                     raise refusal
-                raise RuntimeError(
+                raise _unexpected(
                     f"Upload {upload_id}'s targets kept expiring before its parts could start. "
-                    "Check the system clock."
+                    "Check the system clock.",
+                    signed.response,
                 )
-            target = None
+            signed = None
 
     def _send_round(
         self,
@@ -771,7 +799,7 @@ class AsyncUploads:
             declaration,
             naming,
         )
-        upload = await self._client._request(
+        upload, response = await self._client._request_with_response(
             Upload.model_validate, "POST", "/uploads", body=body, options=options
         )
         if on_created is not None:
@@ -779,10 +807,12 @@ class AsyncUploads:
             if inspect.isawaitable(result):
                 await result
         if upload.status == "ready":
-            ready = _ready(upload)
+            ready = _ready(upload, response)
         else:
             if upload.status == "upload_required":
-                await self._send(upload.id, upload.upload, source, part_concurrency, options)
+                await self._send(
+                    upload.id, _signed(upload, response), source, part_concurrency, options
+                )
             ready = await self._finish(upload.id, source, part_concurrency, options)
         if declaration is None:
             return ready
@@ -838,12 +868,14 @@ class AsyncUploads:
         options: RequestOptions,
         *,
         resuming: bool = False,
-    ) -> UploadTarget | None:
+    ) -> _Signed | None:
         """A new target for the parts still missing, or None when the upload no longer waits
         for bytes. An API without targets answers 404, which ends the upload with an error that
         says so, caused by the storage refusal that asked for a target, if there was one."""
         try:
-            upload = await self.reissue_target(upload_id, **options)
+            upload, response = await self._client._request_with_response(
+                Upload.model_validate, "POST", f"{_path(upload_id)}/target", options=options
+            )
         except ZeroGenError as error:
             if _not_waiting(error):
                 return None
@@ -851,30 +883,30 @@ class AsyncUploads:
                 cause = refusal if refusal is not None else error
                 raise _cant_reissue(upload_id, resuming, cause) from cause
             raise
-        return upload.upload if upload.status == "upload_required" else None
+        return _signed(upload, response)
 
     async def _send(
         self,
         upload_id: str,
-        target: UploadTarget | None,
+        signed: _Signed | None,
         source: _File,
         part_concurrency: int,
         options: RequestOptions,
     ) -> None:
-        """Sends the file's bytes to `target`, and to new targets while each round of sending
-        stores a part."""
+        """Sends the file's bytes to `signed`'s target, and to new targets while each round of
+        sending stores a part."""
         idle = 0
         refusal: ZeroGenError | None = None
         while True:
-            if target is None:
-                target = await self._reissue(upload_id, refusal, options)
-                if target is None:
+            if signed is None:
+                signed = await self._reissue(upload_id, refusal, options)
+                if signed is None:
                     return
-            pieces = _pieces(target, source)
+            pieces = _pieces(signed.target, source)
             if not pieces:
                 return
             stored, refusal = await self._send_round(
-                target, pieces, source, part_concurrency, options
+                signed.target, pieces, source, part_concurrency, options
             )
             if stored == len(pieces):
                 return
@@ -882,11 +914,12 @@ class AsyncUploads:
             if idle >= _IDLE_ROUNDS:
                 if refusal is not None:
                     raise refusal
-                raise RuntimeError(
+                raise _unexpected(
                     f"Upload {upload_id}'s targets kept expiring before its parts could start. "
-                    "Check the system clock."
+                    "Check the system clock.",
+                    signed.response,
                 )
-            target = None
+            signed = None
 
     async def _send_round(
         self,

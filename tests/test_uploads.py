@@ -385,10 +385,53 @@ def test_names_a_status_it_doesnt_know_once_the_api_stops_holding(
     zerogen, _ = make_client(
         json_response(pending(single()), 201),
         httpx.Response(200),
-        json_response(upload(status="quarantined", inputAssetId=None, error=None)),
+        json_response(
+            upload(status="quarantined", inputAssetId=None, error=None),
+            headers={"Request-Id": "req_last"},
+        ),
     )
-    with pytest.raises(RuntimeError, match="'quarantined'"):
-        run(zerogen.uploads.upload(CONTENT, filename="cut.mp4"))
+    error = raises(ZeroGenError, lambda: zerogen.uploads.upload(CONTENT, filename="cut.mp4"))
+    assert "'quarantined'" in error.message
+    assert (error.status, error.code, error.retryable, error.request_id) == (
+        200,
+        "unexpected_response",
+        False,
+        "req_last",
+    )
+
+
+def test_raises_for_a_ready_upload_without_an_asset(make_client: MakeClient) -> None:
+    zerogen, _ = make_client(
+        json_response(upload(status="ready", inputAssetId=None, error=None), 201),
+    )
+    error = raises(ZeroGenError, lambda: zerogen.uploads.upload(CONTENT, filename="cut.mp4"))
+    assert error.message == "Upload u1 isn't ready."
+    assert (error.status, error.code, error.retryable, error.request_id) == (
+        201,
+        "unexpected_response",
+        False,
+        "req_test",
+    )
+
+
+def test_gives_up_when_every_new_target_is_about_to_expire(make_client: MakeClient) -> None:
+    soon = (datetime.now(timezone.utc) + timedelta(seconds=20)).isoformat()
+    zerogen, calls = make_client(
+        json_response(pending(single(expires_at=soon)), 201),
+        json_response(pending(single(expires_at=soon))),
+        json_response(pending(single(expires_at=soon)), headers={"Request-Id": "req_last"}),
+    )
+    error = raises(ZeroGenError, lambda: zerogen.uploads.upload(CONTENT, filename="cut.mp4"))
+    assert error.message == (
+        "Upload u1's targets kept expiring before its parts could start. Check the system clock."
+    )
+    assert (error.status, error.code, error.retryable, error.request_id) == (
+        200,
+        "unexpected_response",
+        False,
+        "req_last",
+    )
+    assert [call.method for call in calls] == ["POST", "POST", "POST"]
 
 
 def test_resumes_an_upload_by_sending_only_its_missing_parts(

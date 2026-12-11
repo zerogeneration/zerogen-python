@@ -45,11 +45,17 @@ Types change, and what `uploads.complete` can return.
   `ZeroGenError` saying the API can't sign a new one, with storage's status
   and code, caused by storage's error.
 - A PUT to storage waits up to `timeout`, 120 seconds by default, on each
-  step, where 0.6.0 waited without limit, so a stalled part is retried.
+  step, where 0.6 waited without limit, so a stalled part is retried.
   Completing inside `upload` waits up to 900 seconds on each step, since an
   API without asynchronous completion completes a large file in one request.
 - Uploads work with a stored sign-in and `organization` as with an API key,
   and neither credential goes to storage.
+- When the API leaves an upload where `upload` can't take it further, at a
+  status this version doesn't know, ready without an asset, or with targets
+  that keep expiring before a part can start, it raises a `ZeroGenError`
+  where 0.6 raised `RuntimeError`. Its code is `unexpected_response`,
+  `retryable` is False, and its status and headers are the API's last
+  response's.
 - Types: `Upload.error`, `UploadTarget`, `UploadSingleTarget`,
   `UploadPartsTarget`, `UploadPart`, `UploadFailedError` and
   `UploadCancelledError`.
