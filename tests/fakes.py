@@ -138,10 +138,10 @@ def run_body(id: str = "g1", status: str = "queued", **fields: Any) -> dict[str,
             "quotedMicroUsd": None,
             "heldMicroUsd": None,
             "chargedMicroUsd": None,
+            "hold": None,
         },
         "createdAt": "2026-10-25T00:00:00.000Z",
         "startedAt": None,
-        "finishedAt": None,
         "endedAt": ENDED_AT if status in FINAL else None,
         "createdBy": CREATOR,
         "createdVia": "api",
@@ -172,9 +172,10 @@ def upload(id: str = "u1", **fields: Any) -> dict[str, Any]:
         "id": id,
         "projectId": "p1",
         "status": "ready",
-        "assetId": "a1",
+        "inputAssetId": "a1",
         "upload": None,
         "runId": None,
+        "folder": None,
         **fields,
     }
 
@@ -201,6 +202,8 @@ def asset(id: str = "a1", **fields: Any) -> dict[str, Any]:
         "createdVia": "api",
         "webUrl": None,
         "declared": None,
+        "deletedAt": None,
+        "attachmentCount": 0,
         **fields,
     }
 
@@ -231,6 +234,8 @@ def run_output(index: int = 0, **asset_fields: Any) -> dict[str, Any]:
             **asset_fields,
         },
         "error": None,
+        "warnings": [],
+        "draft": None,
     }
 
 
@@ -244,7 +249,7 @@ EXTERNAL_REF = {"system": "comfyui", "id": "prompt-1"}
 WORKFLOW: dict[str, Any] = {"nodes": [{"id": 1, "type": "KSampler"}]}
 DECLARATION: DeclareUploadRequest = {
     "tool": TOOL,
-    "sources": [{"asset": "a0", "role": "reference"}],
+    "sources": [{"assetId": "a0", "role": "reference"}],
     "prompt": "A lighthouse at dawn",
     "workflow": WORKFLOW,
     "externalRef": {"system": "comfyui", "id": "prompt-1"},
@@ -280,9 +285,18 @@ FOLDER = {
     "parentId": None,
     "name": "Shots",
     "createdAt": "2026-10-25T00:00:00.000Z",
+    "attachments": None,
+    "attachmentCount": 0,
 }
 
-LABEL = {"id": "l1", "name": "Hero", "description": None, "color": "#ef4444", "archived": False}
+LABEL = {
+    "id": "l1",
+    "name": "Hero",
+    "description": None,
+    "color": "#ef4444",
+    "assetCount": None,
+    "archivedAt": None,
+}
 
 ME = {
     "apiKey": {
@@ -296,7 +310,7 @@ ME = {
     "app": None,
     "organization": {"id": "o1", "name": "Org"},
     "organizations": [{"id": "o1", "name": "Org"}],
-    "user": {"id": "u1"},
+    "user": {"id": "u1", "name": "Ana"},
     "sandbox": {"projectId": "p1"},
 }
 

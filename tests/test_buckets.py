@@ -12,10 +12,10 @@ from zerogen import ZeroGenError
 API = "https://api.zerogen.com/v1"
 CONNECTION = {"id": "b1", "name": "studio-renders/shots", "canImport": True, "canExport": False}
 FILE = {
-    "type": "file",
+    "kind": "file",
     "name": "SH010.mov",
     "path": "SH010/SH010.mov",
-    "contentType": "video/quicktime",
+    "mimeType": "video/quicktime",
     "sizeBytes": 5_368_709_121,
     "cannotImport": "large",
     "retrievalFee": True,
@@ -47,9 +47,11 @@ ROUTES: list[tuple[Callable[[Client], object], str, Any, dict[str, Any]]] = [
         IMPORT,
     ),
     (
-        lambda z: z.bucket_connections.export_asset("b1", {"assetId": "a1", "folder": "out"}),
+        lambda z: z.bucket_connections.export_asset(
+            "b1", {"assetId": "a1", "destinationPath": "out"}
+        ),
         "POST /bucket-connections/b1/export",
-        {"assetId": "a1", "folder": "out"},
+        {"assetId": "a1", "destinationPath": "out"},
         EXPORT,
     ),
 ]
@@ -81,7 +83,7 @@ def test_lists_connections_and_reads_what_each_allows(make_client: MakeClient) -
 def test_reads_a_file_that_cannot_be_imported(make_client: MakeClient) -> None:
     zerogen, _ = make_client(json_response(page(FILE)))
     (entry,) = first_page(zerogen.bucket_connections.files("b1")).data
-    assert (entry.type, entry.cannot_import, entry.retrieval_fee) == ("file", "large", True)
+    assert (entry.kind, entry.cannot_import, entry.retrieval_fee) == ("file", "large", True)
     assert entry.size_bytes == 5_368_709_121
 
 

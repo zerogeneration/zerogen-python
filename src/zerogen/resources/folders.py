@@ -14,9 +14,7 @@ from ..types import (
     Folder,
     FolderDelete,
     FolderList,
-    FolderRestore,
     MoveAssetsRequest,
-    RestoreFolderRequest,
     UpdateFolderRequest,
 )
 
@@ -134,17 +132,18 @@ class Folders:
         folder_id: str,
         /,
         *,
-        assets: Literal["keep", "trash"],
+        assets: Literal["keep", "delete"],
         **options: Unpack[PostRequestOptions],
     ) -> FolderDelete:
-        """Deletes a folder and its subfolders. The response's `event_id` undoes your deletion
-        within one hour, through `restore`. Only admins can delete LucidLink-linked folders.
+        """Deletes a folder and its subfolders. `restore` undoes it until the response's
+        `restorable_until_at`, 30 days later. Only admins can delete LucidLink-linked folders.
         Needs the `library:delete` scope, which has to be granted explicitly; test keys can't
         delete folders.
 
         Args:
-            assets: `"keep"` preserves the assets; `"trash"` sends them to Recently deleted,
-                including assets in other folders. Use `"trash"` only when explicitly requested.
+            assets: `"keep"` preserves the assets; `"delete"` sends them to Recently deleted,
+                including assets in other folders. Use `"delete"` only when explicitly
+                requested.
         """
         return self._client._request(
             FolderDelete.model_validate,
@@ -156,18 +155,17 @@ class Folders:
 
     def restore(
         self,
-        body: RestoreFolderRequest,
+        folder_id: str,
         /,
         **options: Unpack[PostRequestOptions],
-    ) -> FolderRestore:
-        """Undoes your own folder deletion within one hour, with the `eventId` its response
-        gave. Restores folders, placements and assets still trashed by that deletion. Needs the
+    ) -> Folder:
+        """Undoes your own latest deletion of this folder within 30 days, restoring its
+        subfolders, their placements, and the assets it moved to Recently deleted. Needs the
         `library:organize` scope; test keys can't restore folders."""
         return self._client._request(
-            FolderRestore.model_validate,
+            Folder.model_validate,
             "POST",
-            "/folders/restore",
-            body=body,
+            f"{_path(folder_id)}/restore",
             options=options,
         )
 
@@ -321,17 +319,18 @@ class AsyncFolders:
         folder_id: str,
         /,
         *,
-        assets: Literal["keep", "trash"],
+        assets: Literal["keep", "delete"],
         **options: Unpack[PostRequestOptions],
     ) -> FolderDelete:
-        """Deletes a folder and its subfolders. The response's `event_id` undoes your deletion
-        within one hour, through `restore`. Only admins can delete LucidLink-linked folders.
+        """Deletes a folder and its subfolders. `restore` undoes it until the response's
+        `restorable_until_at`, 30 days later. Only admins can delete LucidLink-linked folders.
         Needs the `library:delete` scope, which has to be granted explicitly; test keys can't
         delete folders.
 
         Args:
-            assets: `"keep"` preserves the assets; `"trash"` sends them to Recently deleted,
-                including assets in other folders. Use `"trash"` only when explicitly requested.
+            assets: `"keep"` preserves the assets; `"delete"` sends them to Recently deleted,
+                including assets in other folders. Use `"delete"` only when explicitly
+                requested.
         """
         return await self._client._request(
             FolderDelete.model_validate,
@@ -343,18 +342,17 @@ class AsyncFolders:
 
     async def restore(
         self,
-        body: RestoreFolderRequest,
+        folder_id: str,
         /,
         **options: Unpack[PostRequestOptions],
-    ) -> FolderRestore:
-        """Undoes your own folder deletion within one hour, with the `eventId` its response
-        gave. Restores folders, placements and assets still trashed by that deletion. Needs the
+    ) -> Folder:
+        """Undoes your own latest deletion of this folder within 30 days, restoring its
+        subfolders, their placements, and the assets it moved to Recently deleted. Needs the
         `library:organize` scope; test keys can't restore folders."""
         return await self._client._request(
-            FolderRestore.model_validate,
+            Folder.model_validate,
             "POST",
-            "/folders/restore",
-            body=body,
+            f"{_path(folder_id)}/restore",
             options=options,
         )
 

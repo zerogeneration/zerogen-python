@@ -22,7 +22,7 @@ UploadSource: TypeAlias = Union[str, "os.PathLike[str]", bytes, bytearray, memor
 """A file to upload: a path, the file's bytes, or a binary file object that can seek."""
 
 _CHUNK_BYTES = 1024 * 1024
-_CONTENT_TYPES = {
+_MIME_TYPES = {
     "aac": "audio/aac",
     "aif": "audio/aiff",
     "aiff": "audio/aiff",
@@ -52,7 +52,7 @@ class ReadyUpload(Upload):
     """An upload whose Library asset is ready to use as a run input."""
 
     status: Literal["ready"]  # pyright: ignore[reportIncompatibleVariableOverride]
-    asset_id: str = Field(alias="assetId")  # pyright: ignore[reportIncompatibleVariableOverride]
+    input_asset_id: str = Field(alias="inputAssetId")  # pyright: ignore[reportIncompatibleVariableOverride]
     declaration_recorded: bool = False
     """Whether ZeroGen recorded the `declaration` given to `uploads.upload`: with the upload, or
     afterward on the identical file the project already had. False without a declaration, or
@@ -125,7 +125,7 @@ class _File:
 def _create_body(
     file: _File,
     filename: str | None,
-    content_type: str | None,
+    mime_type: str | None,
     sha256: str,
     project_id: str | None,
     folder_id: str | None,
@@ -135,12 +135,12 @@ def _create_body(
     name = filename or file.name
     if not name:
         raise ValueError("Pass filename to upload a file that has no name.")
-    content_type = content_type or _CONTENT_TYPES.get(os.path.splitext(name)[1][1:].lower())
-    if not content_type:
-        raise ValueError(f"Pass content_type: {name} has no type ZeroGen recognizes.")
+    mime_type = mime_type or _MIME_TYPES.get(os.path.splitext(name)[1][1:].lower())
+    if not mime_type:
+        raise ValueError(f"Pass mime_type: {name} has no type ZeroGen recognizes.")
     body: dict[str, object] = {
         "filename": name,
-        "contentType": content_type,
+        "mimeType": mime_type,
         "sizeBytes": file.size,
         "sha256": sha256,
     }
@@ -168,7 +168,7 @@ def _refused(error: ZeroGenError) -> bool:
 
 
 def _ready(upload: Upload) -> ReadyUpload:
-    if upload.status != "ready" or upload.asset_id is None:
+    if upload.status != "ready" or upload.input_asset_id is None:
         raise RuntimeError(f"Upload {upload.id} isn't ready.")
     return ReadyUpload.model_validate(upload.model_dump(by_alias=True))
 
@@ -180,8 +180,8 @@ def _target(upload: Upload, file: _File) -> tuple[str, str, dict[str, str]]:
     return upload.upload.method, upload.upload.url, headers
 
 
-def _path(id: str) -> str:
-    return f"/uploads/{quote(id, safe='')}"
+def _path(upload_id: str) -> str:
+    return f"/uploads/{quote(upload_id, safe='')}"
 
 
 class Uploads:
@@ -194,7 +194,7 @@ class Uploads:
         /,
         *,
         filename: str | None = None,
-        content_type: str | None = None,
+        mime_type: str | None = None,
         project_id: str | None = None,
         folder_id: str | None = None,
         sha256: str | None = None,
@@ -203,12 +203,12 @@ class Uploads:
         **options: Unpack[RequestOptions],
     ) -> ReadyUpload:
         """Uploads a file into the Library and returns it when it's ready to use as a run input,
-        with its `asset_id`.
+        with its `input_asset_id`.
 
         Args:
             file: A path, the file's bytes, or a binary file object that can seek.
             filename: Defaults to the name of the path or file object.
-            content_type: Defaults to the type the filename's extension implies.
+            mime_type: Defaults to the type the filename's extension implies.
             project_id: The project to upload into; the organization's default project when
                 omitted.
             folder_id: A folder in that project to add the asset to.
@@ -226,7 +226,7 @@ class Uploads:
         body = _create_body(
             source,
             filename,
-            content_type,
+            mime_type,
             sha256 or source.sha256(),
             project_id,
             folder_id,
@@ -250,7 +250,9 @@ class Uploads:
         ready = _ready(upload)
         if declaration is None:
             return ready
-        recorded = ready.run_id is not None or self._declare(ready.asset_id, declaration, options)
+        recorded = ready.run_id is not None or self._declare(
+            ready.input_asset_id, declaration, options
+        )
         return ready.model_copy(update={"declaration_recorded": recorded})
 
     def _declare(
@@ -272,15 +274,17 @@ class Uploads:
             Upload.model_validate, "POST", "/uploads", body=body, options=options
         )
 
-    def get(self, id: str, /, **options: Unpack[RequestOptions]) -> Upload:
+    def get(self, upload_id: str, /, **options: Unpack[RequestOptions]) -> Upload:
         """Reads one of your uploads."""
-        return self._client._request(Upload.model_validate, "GET", _path(id), options=options)
+        return self._client._request(
+            Upload.model_validate, "GET", _path(upload_id), options=options
+        )
 
-    def complete(self, id: str, /, **options: Unpack[PostRequestOptions]) -> Upload:
+    def complete(self, upload_id: str, /, **options: Unpack[PostRequestOptions]) -> Upload:
         """Checks the uploaded bytes and makes them a Library asset. Completing again returns the
         same asset."""
         return self._client._request(
-            Upload.model_validate, "POST", f"{_path(id)}/complete", options=options
+            Upload.model_validate, "POST", f"{_path(upload_id)}/complete", options=options
         )
 
 
@@ -294,7 +298,7 @@ class AsyncUploads:
         /,
         *,
         filename: str | None = None,
-        content_type: str | None = None,
+        mime_type: str | None = None,
         project_id: str | None = None,
         folder_id: str | None = None,
         sha256: str | None = None,
@@ -303,12 +307,12 @@ class AsyncUploads:
         **options: Unpack[RequestOptions],
     ) -> ReadyUpload:
         """Uploads a file into the Library and returns it when it's ready to use as a run input,
-        with its `asset_id`.
+        with its `input_asset_id`.
 
         Args:
             file: A path, the file's bytes, or a binary file object that can seek.
             filename: Defaults to the name of the path or file object.
-            content_type: Defaults to the type the filename's extension implies.
+            mime_type: Defaults to the type the filename's extension implies.
             project_id: The project to upload into; the organization's default project when
                 omitted.
             folder_id: A folder in that project to add the asset to.
@@ -327,7 +331,7 @@ class AsyncUploads:
         body = _create_body(
             source,
             filename,
-            content_type,
+            mime_type,
             sha256 or await anyio.to_thread.run_sync(source.sha256),
             project_id,
             folder_id,
@@ -352,7 +356,7 @@ class AsyncUploads:
         if declaration is None:
             return ready
         recorded = ready.run_id is not None or await self._declare(
-            ready.asset_id, declaration, options
+            ready.input_asset_id, declaration, options
         )
         return ready.model_copy(update={"declaration_recorded": recorded})
 
@@ -377,13 +381,15 @@ class AsyncUploads:
             Upload.model_validate, "POST", "/uploads", body=body, options=options
         )
 
-    async def get(self, id: str, /, **options: Unpack[RequestOptions]) -> Upload:
+    async def get(self, upload_id: str, /, **options: Unpack[RequestOptions]) -> Upload:
         """Reads one of your uploads."""
-        return await self._client._request(Upload.model_validate, "GET", _path(id), options=options)
+        return await self._client._request(
+            Upload.model_validate, "GET", _path(upload_id), options=options
+        )
 
-    async def complete(self, id: str, /, **options: Unpack[PostRequestOptions]) -> Upload:
+    async def complete(self, upload_id: str, /, **options: Unpack[PostRequestOptions]) -> Upload:
         """Checks the uploaded bytes and makes them a Library asset. Completing again returns the
         same asset."""
         return await self._client._request(
-            Upload.model_validate, "POST", f"{_path(id)}/complete", options=options
+            Upload.model_validate, "POST", f"{_path(upload_id)}/complete", options=options
         )

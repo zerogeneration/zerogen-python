@@ -40,7 +40,26 @@ RESIGNED = "https://storage.example.com/a1.png?X-Amz-Expires=300&X-Amz-Signature
 EXPIRED = "<Error><Code>AccessDenied</Code><Message>Request has expired</Message></Error>"
 HELLO = b"hello"
 BATCH_CHANGE = {"updatedAssetIds": ["a1"], "skippedAssetIds": ["a2"]}
-FOLDER_DELETE = {"folderId": "f1", "eventId": "e1", "undoUntil": "2026-10-25T01:00:00.000Z"}
+FOLDER_DELETE = {
+    "id": "f1",
+    "deletedAt": "2026-10-25T00:00:00.000Z",
+    "restorableUntilAt": "2026-11-24T00:00:00.000Z",
+}
+UPDATED = {
+    "updatedAt": "2026-10-25T00:00:00.000Z",
+    "updatedBy": {"id": "u1", "name": "Ana"},
+    "updatedVia": "api",
+    "updatedViaClient": None,
+}
+ATTACHMENT = {
+    "id": "t1",
+    "title": "Direction",
+    "description": "The look; read before prompting.",
+    "sizeBytes": 4,
+    "version": 1,
+    "parent": {"kind": "asset", "id": "a1", "name": "leo_ref_03.png"},
+    **UPDATED,
+}
 PROJECT = {
     "id": "p1",
     "name": "Lighthouse",
@@ -48,8 +67,9 @@ PROJECT = {
     "default": True,
     "apiSandbox": False,
     "createdAt": "2026-10-25T00:00:00.000Z",
+    "attachments": None,
 }
-DETAIL = asset(prompt="A lighthouse", promptTruncated=False)
+DETAIL = asset(prompt="A lighthouse", promptTruncated=False, attachments=None)
 NAMING_PRESET: dict[str, Any] = {"id": "n1", "projectId": "p1", "name": "Plates", "definition": {}}
 PRESET_DEFINITION: Any = {
     "delimiter": "_",
@@ -75,8 +95,9 @@ ATTACHMENT_DETAIL = {
     "parent": {"kind": "project", "id": "p1", "name": "Lighthouse"},
     "version": 2,
     "latestVersion": 2,
-    "savedAt": "2026-10-25T00:00:00.000Z",
-    "savedBy": "u1",
+    "id": "t1",
+    "sizeBytes": 11,
+    **UPDATED,
 }
 ROUTES: list[tuple[Callable[[Client], object], str, Any, dict[str, Any]]] = [
     (lambda z: z.projects.get("p1"), "GET /projects/p1", None, PROJECT),
@@ -84,19 +105,21 @@ ROUTES: list[tuple[Callable[[Client], object], str, Any, dict[str, Any]]] = [
         lambda z: z.assets.get("a1"),
         "GET /assets/a1",
         None,
-        asset(prompt="A lighthouse", promptTruncated=False),
+        asset(prompt="A lighthouse", promptTruncated=False, attachments=None),
     ),
     (
         lambda z: z.assets.get("a1", include_workflow=True),
         "GET /assets/a1?includeWorkflow=true",
         None,
-        asset(prompt="A lighthouse", promptTruncated=False, workflow={"nodes": []}),
+        asset(
+            prompt="A lighthouse", promptTruncated=False, attachments=None, workflow={"nodes": []}
+        ),
     ),
     (
         lambda z: z.assets.declare("a1", DECLARATION),
         "POST /assets/a1/declaration",
         DECLARATION,
-        {"assetId": "a1", "runId": "g9", "asset": asset(runId="g9", declared=declared())},
+        asset(runId="g9", declared=declared()),
     ),
     (lambda z: z.assets.get_download("a1"), "GET /assets/a1/download", None, download_link(SIGNED)),
     (
@@ -109,7 +132,7 @@ ROUTES: list[tuple[Callable[[Client], object], str, Any, dict[str, Any]]] = [
         lambda z: z.assets.delete("a1"),
         "DELETE /assets/a1",
         None,
-        {"assetId": "a1", "projectId": "p1", "deletedAt": "2026-10-25T00:00:00.000Z"},
+        {"id": "a1", "deletedAt": "2026-10-25T00:00:00.000Z"},
     ),
     (lambda z: z.assets.restore("a1"), "POST /assets/a1/restore", None, DETAIL),
     (lambda z: z.folders.get("f1"), "GET /folders/f1", None, FOLDER),
@@ -150,10 +173,10 @@ ROUTES: list[tuple[Callable[[Client], object], str, Any, dict[str, Any]]] = [
         FOLDER_DELETE,
     ),
     (
-        lambda z: z.folders.restore({"eventId": "e1"}),
-        "POST /folders/restore",
-        {"eventId": "e1"},
-        {"rootId": "f1", "parentId": None},
+        lambda z: z.folders.restore("f1"),
+        "POST /folders/f1/restore",
+        None,
+        FOLDER,
     ),
     (lambda z: z.labels.get("l1"), "GET /labels/l1", None, LABEL),
     (lambda z: z.labels.create({"name": "Hero"}), "POST /labels", {"name": "Hero"}, LABEL),
@@ -216,7 +239,7 @@ ROUTES: list[tuple[Callable[[Client], object], str, Any, dict[str, Any]]] = [
             "description": "The look; read before prompting.",
             "body": "Warm",
         },
-        {"projectId": "p1", "version": 1, "attachmentId": "t1", "outcome": "created"},
+        ATTACHMENT,
     ),
     (
         lambda z: z.attachments.revise(
@@ -224,19 +247,19 @@ ROUTES: list[tuple[Callable[[Client], object], str, Any, dict[str, Any]]] = [
         ),
         "PATCH /attachments/t1",
         {"expectedVersion": 1, "title": "Look", "body": "Cool"},
-        {"projectId": "p1", "version": 2, "outcome": "revised"},
+        {**ATTACHMENT, "title": "Look", "version": 2},
     ),
     (
         lambda z: z.attachments.delete("t1", expected_version=2),
         "DELETE /attachments/t1?expectedVersion=2",
         None,
-        {"projectId": "p1", "version": 3, "outcome": "deleted"},
+        {"id": "t1", "deletedAt": "2026-10-25T00:00:00.000Z"},
     ),
     (
         lambda z: z.attachments.restore("t1", {"version": 1, "expectedVersion": 3}),
         "POST /attachments/t1/restore",
         {"version": 1, "expectedVersion": 3},
-        {"projectId": "p1", "version": 4, "restoredFrom": 1, "outcome": "restored"},
+        {**ATTACHMENT, "version": 4},
     ),
 ]
 
@@ -340,8 +363,8 @@ def test_lists_library_collections_with_their_filters(make_client: MakeClient) -
     first_page(zerogen.folders.list("p1", limit=100))
     first_page(zerogen.naming_presets.list("p1", cursor="c1"))
     first_page(zerogen.skills.list(project_id="p1"))
-    first_page(zerogen.labels.list(include_archived=True))
-    first_page(zerogen.labels.list(include_archived=False, limit=5))
+    first_page(zerogen.labels.list(archived=True))
+    first_page(zerogen.labels.list(archived=False, limit=5))
     first_page(zerogen.assets.folders("a1", limit=10))
     first_page(zerogen.assets.sources("a1"))
     first_page(zerogen.assets.uses("a1", cursor="c2"))
@@ -355,8 +378,8 @@ def test_lists_library_collections_with_their_filters(make_client: MakeClient) -
         f"{API}/folders?projectId=p1&limit=100",
         f"{API}/naming-presets?projectId=p1&cursor=c1",
         f"{API}/skills?projectId=p1",
-        f"{API}/labels?includeArchived=true",
-        f"{API}/labels?includeArchived=false&limit=5",
+        f"{API}/labels?archived=true",
+        f"{API}/labels?archived=false&limit=5",
         f"{API}/assets/a1/folders?limit=10",
         f"{API}/assets/a1/sources",
         f"{API}/assets/a1/uses?cursor=c2",
@@ -381,10 +404,10 @@ def test_rebuilds_an_assets_lineage_from_its_pages_of_sources(make_client: MakeC
     def source(asset_id: str, depth: int, made: str) -> dict[str, Any]:
         edge = {"assetId": made, "sourceAssetId": asset_id, "role": "reference", "kind": "image"}
         return {
-            "assetId": asset_id,
+            "id": asset_id,
             "depth": depth,
             "found": True,
-            "deleted": False,
+            "deletedAt": None,
             "name": asset_id,
             "origin": "upload",
             "mimeType": "image/png",
@@ -415,11 +438,11 @@ def test_reads_an_assets_folders_and_the_luts_to_grade_it_with(make_client: Make
         "createdAt": "2026-10-25T00:00:00.000Z",
     }
     zerogen, _ = make_client(
-        json_response(page({"folderId": "f1", "path": "Shots/SH010"})),
+        json_response(page({"id": "f1", "path": "Shots/SH010", "attachmentCount": 0})),
         json_response(page(lut, {**lut, "id": "lut2", "inputColor": "future-log"})),
     )
     (folder,) = first_page(zerogen.assets.folders("a1")).data
-    assert (folder.folder_id, folder.path) == ("f1", "Shots/SH010")
+    assert (folder.id, folder.path) == ("f1", "Shots/SH010")
     film, future = first_page(zerogen.luts.list()).data
     assert (film.id, film.input_color, future.input_color) == (
         "lut1",
@@ -432,35 +455,32 @@ def test_reads_attachment_ids_as_strings_and_a_stale_revision_as_a_conflict(
     make_client: MakeClient,
 ) -> None:
     listed = {
-        "attachmentId": "7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f",
+        "id": "7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f",
         "title": "Direction",
         "description": "The look; read before prompting.",
         "parent": {"kind": "asset", "id": "a1", "name": "leo_ref_03.png"},
         "version": 2,
-        "bytes": 11,
-        "updatedAt": "2026-10-25T00:00:00.000Z",
-        "updatedBy": "u1",
+        "sizeBytes": 11,
+        **UPDATED,
     }
     zerogen, _ = make_client(
         json_response(page(listed)),
         api_error(409, "version_conflict", param="expectedVersion", details={"currentVersion": 3}),
     )
     (attachment,) = first_page(zerogen.attachments.list("p1")).data
-    assert attachment.attachment_id == listed["attachmentId"]
+    assert attachment.id == listed["id"]
     assert attachment.parent.kind == "asset"
-    assert attachment.bytes == 11
+    assert attachment.size_bytes == 11
     error = raises(
         ZeroGenError,
-        lambda: zerogen.attachments.revise(
-            attachment.attachment_id, {"expectedVersion": 2, "body": "Cool"}
-        ),
+        lambda: zerogen.attachments.revise(attachment.id, {"expectedVersion": 2, "body": "Cool"}),
     )
     assert (error.status, error.code, error.param) == (409, "version_conflict", "expectedVersion")
     assert error.details == {"currentVersion": 3}
     assert error.reason is None
 
 
-def test_searches_assets_with_repeated_filters_and_favorites_only_when_asked(
+def test_searches_assets_with_repeated_and_boolean_filters(
     make_client: MakeClient,
 ) -> None:
     zerogen, calls = make_client(
@@ -478,11 +498,11 @@ def test_searches_assets_with_repeated_filters_and_favorites_only_when_asked(
         )
     )
     assert found.data[0].run_id == "g1"
-    first_page(zerogen.assets.search(favorite=False, label_id=[]))
+    first_page(zerogen.assets.search(favorite=False, deleted=True, label_id=[]))
     assert [call.url for call in calls] == [
         f"{API}/assets?projectId=p1&folderId=unfiled&favorite=true&labelId=l1&labelId=l2"
         "&type=video&resolution=4k&sort=oldest",
-        f"{API}/assets",
+        f"{API}/assets?favorite=false&deleted=true",
     ]
 
 
@@ -495,7 +515,9 @@ def test_finds_who_made_an_asset_and_where_to_open_it(make_client: MakeClient) -
                 asset("a2", createdBy=None, createdVia=None),
             )
         ),
-        json_response(asset("a1", prompt="A lighthouse", promptTruncated=False, webUrl=url)),
+        json_response(
+            asset("a1", prompt="A lighthouse", promptTruncated=False, attachments=None, webUrl=url)
+        ),
     )
     made, unknown = first_page(zerogen.assets.search(created_by=["u1", "u2"])).data
     assert calls[0].url == f"{API}/assets?createdBy=u1&createdBy=u2"
@@ -516,20 +538,21 @@ def test_retries_a_folder_deletion_with_the_same_idempotency_key_and_can_undo_it
         api_error(503, "unavailable", retryable=True),
         json_response(FOLDER_DELETE),
         json_response(FOLDER_DELETE),
-        json_response({"rootId": "f1", "parentId": "f0"}),
+        json_response({**FOLDER, "parentId": "f0"}),
     )
-    deleted = run(zerogen.folders.delete("f1", assets="trash"))
-    assert [call.url for call in calls] == [f"{API}/folders/f1?assets=trash"] * 2
+    deleted = run(zerogen.folders.delete("f1", assets="delete"))
+    assert [call.url for call in calls] == [f"{API}/folders/f1?assets=delete"] * 2
     first, retry = (call.headers["idempotency-key"] for call in calls)
     assert first == retry
     assert len(first) == 36
     run(zerogen.folders.delete("f1", assets="keep", idempotency_key="job-1"))
     assert calls[2].headers["idempotency-key"] == "job-1"
-    assert (deleted.folder_id, deleted.event_id) == ("f1", "e1")
-    assert deleted.undo_until == datetime(2026, 10, 25, 1, tzinfo=timezone.utc)
-    restored = run(zerogen.folders.restore({"eventId": deleted.event_id}))
-    assert (restored.root_id, restored.parent_id) == ("f1", "f0")
-    assert calls[3].json() == {"eventId": "e1"}
+    assert deleted.id == "f1"
+    assert deleted.restorable_until_at == datetime(2026, 11, 24, tzinfo=timezone.utc)
+    restored = run(zerogen.folders.restore(deleted.id))
+    assert (restored.id, restored.parent_id) == ("f1", "f0")
+    assert (calls[3].method, calls[3].url) == ("POST", f"{API}/folders/f1/restore")
+    assert not calls[3].body
 
 
 def test_reads_each_assets_preview_or_null_until_its_made(make_client: MakeClient) -> None:
@@ -542,7 +565,11 @@ def test_reads_each_assets_preview_or_null_until_its_made(make_client: MakeClien
                 asset("a2", type="audio", mimeType="audio/mpeg", width=None, height=None),
             )
         ),
-        json_response(asset("a3", prompt="A lighthouse", promptTruncated=False, preview=still)),
+        json_response(
+            asset(
+                "a3", prompt="A lighthouse", promptTruncated=False, attachments=None, preview=still
+            )
+        ),
     )
     clip, sound = first_page(zerogen.assets.search(project_id="p1")).data
     assert clip.preview is not None
@@ -566,6 +593,7 @@ def test_reads_what_an_upload_declared_and_its_workflow_when_asked(
         runId="g9",
         prompt="A lighthouse at dawn",
         promptTruncated=False,
+        attachments=None,
         declared=declared(),
         workflow=WORKFLOW,
     )

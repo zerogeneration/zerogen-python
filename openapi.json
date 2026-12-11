@@ -65,6 +65,10 @@
       "description": "Versioned text on projects, folders, Story clips and assets, in organizations with attachments enabled."
     },
     {
+      "name": "Story",
+      "description": "A project's Story clips and their versions, and attaching Library assets to clips as versions, in organizations with Story enabled."
+    },
+    {
       "name": "Buckets",
       "description": "Browse the organization's connected cloud storage buckets, import their files and export assets to them, in organizations with bucket connections enabled."
     }
@@ -251,6 +255,7 @@
                 "render-to-real",
                 "hdr",
                 "outpaint",
+                "video-compositing",
                 "reference-video-to-video",
                 "text-to-speech"
               ]
@@ -284,10 +289,9 @@
             "name": "audio",
             "in": "query",
             "required": false,
-            "description": "Video models that can generate audio",
+            "description": "true: only video models that can generate audio; false: only video models that can't",
             "schema": {
-              "type": "string",
-              "const": "true"
+              "type": "boolean"
             }
           },
           {
@@ -579,7 +583,7 @@
           "Runs"
         ],
         "summary": "Create a run",
-        "description": "Validates, prices, reserves and starts one run in a single call. Send `Prefer: wait=N` to hold the response until it ends. Nothing is charged unless every check passes. To upscale a 480p Draft output to its final, send `upscaleDraft` with the draft's model ID. `labelIds` apply to each output as it lands, in the same write, and need the `library:organize` scope as well.\n\nNeeds the `runs:create` scope.",
+        "description": "Validates, prices, reserves and starts one run in a single call. It needs `runs:read` as well as `runs:create`, because it returns the run. Send `Prefer: wait=N` to hold the response until it ends. Nothing is charged unless every check passes. To upscale a 480p Draft output to its final, send `upscaleDraft` with the draft's model ID. `labelIds` apply to each output as it lands, in the same write, and need the `library:organize` scope as well.\n\nNeeds the `runs:create` and `runs:read` scopes.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -878,7 +882,7 @@
         }
       }
     },
-    "/runs/{id}": {
+    "/runs/{runId}": {
       "get": {
         "operationId": "getRun",
         "tags": [
@@ -888,7 +892,7 @@
         "description": "Any run in your organization, and each output's status, asset and error. `endedAt` is set once the run ends, whatever its status. Send `Prefer: wait=N` to hold the response until it ends. Reads never start or repeat work.\n\nNeeds the `runs:read` scope.",
         "parameters": [
           {
-            "name": "id",
+            "name": "runId",
             "in": "path",
             "required": true,
             "description": "The run's ID",
@@ -994,7 +998,7 @@
         }
       }
     },
-    "/runs/{id}/cancel": {
+    "/runs/{runId}/cancel": {
       "post": {
         "operationId": "cancelRun",
         "tags": [
@@ -1004,7 +1008,7 @@
         "description": "Stops the run's unfinished outputs. You can cancel the runs you started; an organization owner or admin can cancel any run. Outputs a vendor already finished are kept and charged; cancelling a finished run returns it unchanged. An output a vendor has already started cannot be stopped: the run stays `running`, and that output is delivered and charged when it finishes. Takes no body.\n\nNeeds the `runs:cancel` scope.",
         "parameters": [
           {
-            "name": "id",
+            "name": "runId",
             "in": "path",
             "required": true,
             "description": "The run's ID",
@@ -1086,7 +1090,7 @@
         }
       }
     },
-    "/runs/{id}/outputs/{assetId}/download": {
+    "/runs/{runId}/outputs/{assetId}/download": {
       "get": {
         "operationId": "getRunOutputDownload",
         "tags": [
@@ -1096,7 +1100,7 @@
         "description": "A signed URL for one succeeded output's original file, by the run's ID and the output's asset ID, as `GET /assets/{assetId}/download` returns it. It needs only `runs:read`. The URL starts a download until `expiresAt`, 5 minutes after the response, and needs no API key: send no `Authorization` header with it. Anyone holding it can download the file. Read this endpoint again for a new URL.\n\nNeeds the `runs:read` scope.",
         "parameters": [
           {
-            "name": "id",
+            "name": "runId",
             "in": "path",
             "required": true,
             "description": "The run's ID",
@@ -1191,7 +1195,7 @@
               },
               "example": {
                 "filename": "reference.png",
-                "contentType": "image/png",
+                "mimeType": "image/png",
                 "sizeBytes": 482113
               }
             }
@@ -1288,7 +1292,7 @@
         }
       }
     },
-    "/uploads/{id}": {
+    "/uploads/{uploadId}": {
       "get": {
         "operationId": "getUpload",
         "tags": [
@@ -1298,7 +1302,7 @@
         "description": "One of the caller's uploads and, once ready, its Library asset.\n\nNeeds the `uploads:create` scope.",
         "parameters": [
           {
-            "name": "id",
+            "name": "uploadId",
             "in": "path",
             "required": true,
             "description": "The upload's ID, as create returned it",
@@ -1359,7 +1363,7 @@
         }
       }
     },
-    "/uploads/{id}/complete": {
+    "/uploads/{uploadId}/complete": {
       "post": {
         "operationId": "completeUpload",
         "tags": [
@@ -1369,7 +1373,7 @@
         "description": "Checks the uploaded bytes and makes them a Library asset to use as a run input. Completing again returns the same asset. Takes no body.\n\nNeeds the `uploads:create` scope.",
         "parameters": [
           {
-            "name": "id",
+            "name": "uploadId",
             "in": "path",
             "required": true,
             "description": "The upload's ID, as create returned it",
@@ -1636,10 +1640,9 @@
             "name": "favorite",
             "in": "query",
             "required": false,
-            "description": "Only the organization's favorites",
+            "description": "true: only the organization's favorites; false: only assets that aren't",
             "schema": {
-              "type": "string",
-              "const": "true"
+              "type": "boolean"
             }
           },
           {
@@ -1733,10 +1736,19 @@
             }
           },
           {
+            "name": "deleted",
+            "in": "query",
+            "required": false,
+            "description": "true: only assets in Recently deleted, which `POST /assets/{assetId}/restore` brings back; false or left out: only live assets",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "required": false,
-            "description": "Order by creation; default newest",
+            "description": "Order by creation, or by deletion with deleted=true; default newest",
             "schema": {
               "type": "string",
               "enum": [
@@ -2001,7 +2013,7 @@
           "Assets"
         ],
         "summary": "Delete an asset",
-        "description": "Moves an asset to Recently deleted, where it leaves search, its folders and run inputs until restored; reading it returns 404. Restoring puts it back in its folders. Deleting it again returns the same deletion. Requires the explicitly granted library:delete scope; test keys can't delete assets. Takes no body.\n\nNeeds the `library:delete` scope.",
+        "description": "Moves an asset to Recently deleted, where it leaves search, its folders and run inputs until restored; reading it returns 404, and searching with deleted=true lists it. Restoring puts it back in its folders. Deleting it again returns the same deletion. Requires the explicitly granted library:delete scope; test keys can't delete assets. Takes no body.\n\nNeeds the `library:delete` scope.",
         "parameters": [
           {
             "name": "assetId",
@@ -2203,7 +2215,7 @@
         },
         "responses": {
           "200": {
-            "description": "The declared upload.",
+            "description": "The asset, with the declaration's run and claims.",
             "headers": {
               "Request-Id": {
                 "$ref": "#/components/headers/Request-Id"
@@ -2224,7 +2236,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AssetDeclaration"
+                  "$ref": "#/components/schemas/Asset"
                 }
               }
             }
@@ -2921,6 +2933,9 @@
               },
               "Idempotent-Replayed": {
                 "$ref": "#/components/headers/Idempotent-Replayed"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             },
             "content": {
@@ -3137,7 +3152,7 @@
           "Folders"
         ],
         "summary": "Delete a folder",
-        "description": "Deletes a folder and its subfolders. Choose assets=keep to preserve assets or assets=trash to send them to Recently deleted, including assets in other folders. Only admins can delete LucidLink-linked folders. The response's eventId can undo your deletion within 30 days. Requires the explicitly granted library:delete scope; test keys cannot delete folders.\n\nNeeds the `library:delete` scope.",
+        "description": "Deletes a folder and its subfolders. Choose assets=keep to preserve assets or assets=delete to move them to Recently deleted, including assets in other folders. Only admins can delete LucidLink-linked folders. You can restore it with `POST /folders/{folderId}/restore` until restorableUntilAt, 30 days. Requires the explicitly granted library:delete scope; test keys cannot delete folders.\n\nNeeds the `library:delete` scope.",
         "parameters": [
           {
             "name": "folderId",
@@ -3152,12 +3167,12 @@
             "name": "assets",
             "in": "query",
             "required": true,
-            "description": "keep preserves the assets; trash sends them to Recently deleted, including assets in other folders. Use trash only when explicitly requested.",
+            "description": "keep: the assets stay in the Library; delete: they move to Recently deleted",
             "schema": {
               "type": "string",
               "enum": [
                 "keep",
-                "trash"
+                "delete"
               ]
             }
           },
@@ -3170,7 +3185,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The deletion and its undo deadline.",
+            "description": "The deletion and its restore deadline.",
             "headers": {
               "Request-Id": {
                 "$ref": "#/components/headers/Request-Id"
@@ -3229,15 +3244,24 @@
         }
       }
     },
-    "/folders/restore": {
+    "/folders/{folderId}/restore": {
       "post": {
         "operationId": "restoreFolder",
         "tags": [
           "Folders"
         ],
-        "summary": "Undo a folder deletion",
-        "description": "Undoes your own folder deletion by its eventId alone, within 30 days. Restores folders, placements and assets still trashed by that deletion. Requires library:organize. Test keys cannot restore folders.\n\nNeeds the `library:organize` scope.",
+        "summary": "Restore a deleted folder",
+        "description": "Undoes your own latest deletion of this folder, within 30 days. Restores its subfolders, their placements, and the assets that deletion moved to Recently deleted. Restoring it again answers 400. Requires library:organize. Test keys cannot restore folders. Takes no body.\n\nNeeds the `library:organize` scope.",
         "parameters": [
+          {
+            "name": "folderId",
+            "in": "path",
+            "required": true,
+            "description": "The folder's ID",
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "$ref": "#/components/parameters/Organization"
           },
@@ -3245,19 +3269,9 @@
             "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RestoreFolderRequest"
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
-            "description": "The restored root folder and its parent.",
+            "description": "The restored folder.",
             "headers": {
               "Request-Id": {
                 "$ref": "#/components/headers/Request-Id"
@@ -3278,7 +3292,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/FolderRestore"
+                  "$ref": "#/components/schemas/Folder"
                 }
               }
             }
@@ -3928,19 +3942,15 @@
           "Labels"
         ],
         "summary": "List labels",
-        "description": "The organization's active labels. `includeArchived=true` adds archived ones for owners and admins.\n\nNeeds the `library:read` scope.",
+        "description": "The organization's active labels, or with archived=true only its archived ones, for owners and admins.\n\nNeeds the `library:read` scope.",
         "parameters": [
           {
-            "name": "includeArchived",
+            "name": "archived",
             "in": "query",
             "required": false,
-            "description": "Also list archived labels",
+            "description": "true: only archived labels; false or left out: only active labels",
             "schema": {
-              "type": "string",
-              "enum": [
-                "true",
-                "false"
-              ]
+              "type": "boolean"
             }
           },
           {
@@ -4059,6 +4069,9 @@
               },
               "Idempotent-Replayed": {
                 "$ref": "#/components/headers/Idempotent-Replayed"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             },
             "content": {
@@ -4796,7 +4809,7 @@
         },
         "responses": {
           "200": {
-            "description": "An identical live attachment already exists.",
+            "description": "An identical live attachment already exists, and this is it.",
             "headers": {
               "Request-Id": {
                 "$ref": "#/components/headers/Request-Id"
@@ -4817,13 +4830,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AttachmentCreate"
+                  "$ref": "#/components/schemas/Attachment"
                 }
               }
             }
           },
           "201": {
-            "description": "The attachment was saved.",
+            "description": "The attachment, at the version saved.",
             "headers": {
               "Request-Id": {
                 "$ref": "#/components/headers/Request-Id"
@@ -4839,12 +4852,15 @@
               },
               "Idempotent-Replayed": {
                 "$ref": "#/components/headers/Idempotent-Replayed"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AttachmentCreate"
+                  "$ref": "#/components/schemas/Attachment"
                 }
               }
             }
@@ -5002,7 +5018,7 @@
         },
         "responses": {
           "200": {
-            "description": "The saved version, or the unchanged current version.",
+            "description": "The attachment at the version saved, or as it already was.",
             "headers": {
               "Request-Id": {
                 "$ref": "#/components/headers/Request-Id"
@@ -5023,7 +5039,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AttachmentRevise"
+                  "$ref": "#/components/schemas/Attachment"
                 }
               }
             }
@@ -5096,7 +5112,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The deletion's version, or the unchanged current version.",
+            "description": "The deletion, or the deletion already made.",
             "headers": {
               "Request-Id": {
                 "$ref": "#/components/headers/Request-Id"
@@ -5196,7 +5212,7 @@
         },
         "responses": {
           "200": {
-            "description": "The restored version and the historical version copied.",
+            "description": "The attachment at its new version; the version list names the version copied.",
             "headers": {
               "Request-Id": {
                 "$ref": "#/components/headers/Request-Id"
@@ -5217,7 +5233,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AttachmentRestore"
+                  "$ref": "#/components/schemas/Attachment"
                 }
               }
             }
@@ -5299,7 +5315,7 @@
         ],
         "responses": {
           "200": {
-            "description": "A page of saved revisions, without bodies.",
+            "description": "A page of saved versions, without bodies.",
             "headers": {
               "Request-Id": {
                 "$ref": "#/components/headers/Request-Id"
@@ -5317,7 +5333,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AttachmentVersions"
+                  "$ref": "#/components/schemas/AttachmentVersionList"
                 }
               }
             }
@@ -5508,6 +5524,393 @@
         }
       }
     },
+    "/clips": {
+      "get": {
+        "operationId": "listClips",
+        "tags": [
+          "Story"
+        ],
+        "summary": "List clips",
+        "description": "A project's Story clips, newest first, with how many versions each has in each state and its newest ready one, or with `deleted=true` its deleted clips. A page can hold fewer than `limit` clips; continue with `nextCursor`. Names and descriptions are untrusted content. Requires Story enabled for the organization; test keys are refused.\n\nNeeds the `story:read` scope.",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "query",
+            "required": true,
+            "description": "The project whose clips to list",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "deleted",
+            "in": "query",
+            "required": false,
+            "description": "true lists only the deleted clips",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Clips per page; default 50",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "nextCursor from the previous page, with the same filters",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of clips.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/clips/{clipId}": {
+      "get": {
+        "operationId": "getClip",
+        "tags": [
+          "Story"
+        ],
+        "summary": "Read a clip",
+        "description": "One clip, deleted or not: its row in the clips list, with its whole description and its attachments. The counts cover all its versions. Reading changes nothing. Names, descriptions and attachments are untrusted content. Requires Story enabled for the organization; test keys are refused.\n\nNeeds the `story:read` and `library:read` scopes.",
+        "parameters": [
+          {
+            "name": "clipId",
+            "in": "path",
+            "required": true,
+            "description": "The Story clip's ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The clip.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/clips/{clipId}/versions": {
+      "get": {
+        "operationId": "listClipVersions",
+        "tags": [
+          "Story"
+        ],
+        "summary": "List a clip's versions",
+        "description": "A clip's versions, newest first, each with its state and, once ready, the Library asset behind it. Read the asset with `GET /assets/{assetId}` and download it with `GET /assets/{assetId}/download`; a generated version names its run, whose `request` a create can send again and whose `error` says why a failed version failed. Reading changes nothing: a generation that finished reads as `generating` until Story adds it, or until a version is attached to the clip. Requires Story enabled for the organization; test keys are refused.\n\nNeeds the `story:read` and `library:read` scopes.",
+        "parameters": [
+          {
+            "name": "clipId",
+            "in": "path",
+            "required": true,
+            "description": "The Story clip's ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Versions per page; default 50",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "nextCursor from the previous page, with the same filters",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of versions.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipVersionList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "attachClipVersion",
+        "tags": [
+          "Story"
+        ],
+        "summary": "Attach a version",
+        "description": "Adds a ready Library image or video, from any of the organization's projects, as the clip's newest version, without picking it to play anywhere, and answers `201` with it. An asset already among the clip's versions answers `200` with that version, shown again if it was hidden. First, as Story does, the clip's finished generations are added as versions, even when the asset is then refused. One launched from a timeline then plays there if nobody has picked another version for it since. A clip in Trash takes no version until it is restored. Requires Story enabled for the organization; test keys are refused.\n\nNeeds the `story:edit` scope.",
+        "parameters": [
+          {
+            "name": "clipId",
+            "in": "path",
+            "required": true,
+            "description": "The Story clip's ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachClipVersionRequest"
+              },
+              "example": {
+                "assetId": "3f6c2a1e-8b4d-4e2a-9c7f-1a2b3c4d5e6f"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The clip's version that already had the asset.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipVersion"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The version added for the asset.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipVersion"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/bucket-connections": {
       "get": {
         "operationId": "listBucketConnections",
@@ -5567,7 +5970,7 @@
         }
       }
     },
-    "/bucket-connections/{connectionId}/files": {
+    "/bucket-connections/{bucketConnectionId}/files": {
       "get": {
         "operationId": "listBucketFiles",
         "tags": [
@@ -5577,7 +5980,7 @@
         "description": "One folder of a connection, a page at a time: its subfolders, then the image, video and audio files the Library can take. Send a folder's `path` to list it. Browsing reads the bucket and changes nothing. A connection that has lost its access, or can only export, answers 409; a busy storage service answers 503. Requires bucket connections enabled for the organization; test keys are refused.\n\nNeeds the `external:import` scope.",
         "parameters": [
           {
-            "name": "connectionId",
+            "name": "bucketConnectionId",
             "in": "path",
             "required": true,
             "description": "The bucket connection's ID, from List bucket connections",
@@ -5662,7 +6065,7 @@
         }
       }
     },
-    "/bucket-connections/{connectionId}/import": {
+    "/bucket-connections/{bucketConnectionId}/import": {
       "post": {
         "operationId": "importFromBucket",
         "tags": [
@@ -5672,7 +6075,7 @@
         "description": "Copies up to 10 files, each up to 5 GB or, for an image, 200 MB, from a connection into `projectId`'s Library, one at a time; the bucket is unchanged. Each path reports its own outcome: a file whose bytes the project already holds returns that asset as `exists`, and a file the request ran out of time for is `not_started`, to send again. With `folderId`, the imported assets are also added to that folder. Importing charges nothing; reading the bucket may cost its owner a transfer or retrieval fee. Requires bucket connections enabled for the organization; test keys are refused.\n\nNeeds the `external:import` scope.",
         "parameters": [
           {
-            "name": "connectionId",
+            "name": "bucketConnectionId",
             "in": "path",
             "required": true,
             "description": "The bucket connection's ID, from List bucket connections",
@@ -5764,7 +6167,7 @@
         }
       }
     },
-    "/bucket-connections/{connectionId}/export": {
+    "/bucket-connections/{bucketConnectionId}/export": {
       "post": {
         "operationId": "exportToBucket",
         "tags": [
@@ -5774,7 +6177,7 @@
         "description": "Writes one asset of up to 5 GB into a folder of a connection, as a file with the asset's download name. It never overwrites or deletes a file: if one is already at that path, it is left as it is and `status` is `exists`. When the asset's project writes metadata sidecars, a generation also gets a JSON file beside it, written when missing even if the asset's file was there. A connection that has lost its access, or can only import, answers 409; a busy storage service, or a file that needs longer than one request, answers 503. Exporting charges nothing. Requires bucket connections enabled for the organization; test keys are refused.\n\nNeeds the `external:export` scope.",
         "parameters": [
           {
-            "name": "connectionId",
+            "name": "bucketConnectionId",
             "in": "path",
             "required": true,
             "description": "The bucket connection's ID, from List bucket connections",
@@ -6122,7 +6525,7 @@
         }
       },
       "Conflict": {
-        "description": "idempotency_conflict: the Idempotency-Key was used for a different request. idempotency_in_progress: the first request with this key hasn't finished. invalid_state: the request can't go ahead as things stand, such as a run that needs a person's approval in ZeroGen, an upload that can't take a declaration, or a naming preset that changed since it was read. version_conflict: the attachment isn't at expectedVersion; details.currentVersion says which it is.",
+        "description": "idempotency_conflict: the Idempotency-Key was used for a different request. idempotency_in_progress: the first request with this key hasn't finished. invalid_state: the request can't go ahead as things stand, such as a run that needs a person's approval in ZeroGen, an upload that can't take a declaration, or a naming preset that changed since it was read. version_conflict: the resource isn't at the version the request expected; details.currentVersion says which it is.",
         "headers": {
           "Request-Id": {
             "$ref": "#/components/headers/Request-Id"
@@ -6302,7 +6705,7 @@
                         "mask"
                       ]
                     },
-                    "asset": {
+                    "assetId": {
                       "type": "string",
                       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
                       "description": "Library asset ID"
@@ -6315,7 +6718,7 @@
                   },
                   "required": [
                     "role",
-                    "asset"
+                    "assetId"
                   ],
                   "additionalProperties": false
                 },
@@ -6619,7 +7022,7 @@
             "minLength": 1,
             "pattern": "^(?:.*[\\\\/])?[^\\\\/]{1,255}$"
           },
-          "contentType": {
+          "mimeType": {
             "type": "string",
             "enum": [
               "audio/aac",
@@ -6661,7 +7064,7 @@
             "items": {
               "type": "object",
               "properties": {
-                "asset": {
+                "assetId": {
                   "type": "string",
                   "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
                   "description": "An existing readable Library asset; this claim is not verified."
@@ -6670,7 +7073,7 @@
                   "type": "string",
                   "enum": [
                     "source",
-                    "initial-frame",
+                    "start-frame",
                     "end-frame",
                     "keyframe",
                     "reference",
@@ -6682,7 +7085,7 @@
                 }
               },
               "required": [
-                "asset"
+                "assetId"
               ],
               "additionalProperties": false
             }
@@ -6971,7 +7374,7 @@
         },
         "required": [
           "filename",
-          "contentType",
+          "mimeType",
           "sizeBytes"
         ],
         "additionalProperties": false,
@@ -7030,7 +7433,7 @@
             "items": {
               "type": "object",
               "properties": {
-                "asset": {
+                "assetId": {
                   "type": "string",
                   "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
                   "description": "An existing readable Library asset; this claim is not verified."
@@ -7039,7 +7442,7 @@
                   "type": "string",
                   "enum": [
                     "source",
-                    "initial-frame",
+                    "start-frame",
                     "end-frame",
                     "keyframe",
                     "reference",
@@ -7051,7 +7454,7 @@
                 }
               },
               "required": [
-                "asset"
+                "assetId"
               ],
               "additionalProperties": false
             }
@@ -7200,19 +7603,6 @@
         },
         "required": [
           "assetIds"
-        ],
-        "additionalProperties": false
-      },
-      "RestoreFolderRequest": {
-        "type": "object",
-        "properties": {
-          "eventId": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-          }
-        },
-        "required": [
-          "eventId"
         ],
         "additionalProperties": false
       },
@@ -8431,6 +8821,20 @@
         ],
         "additionalProperties": false
       },
+      "AttachClipVersionRequest": {
+        "type": "object",
+        "properties": {
+          "assetId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "description": "A ready Library image or video, from any of the organization's projects"
+          }
+        },
+        "required": [
+          "assetId"
+        ],
+        "additionalProperties": false
+      },
       "ImportFromBucketRequest": {
         "type": "object",
         "properties": {
@@ -8473,7 +8877,7 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "description": "The asset to export"
           },
-          "folder": {
+          "destinationPath": {
             "description": "The destination folder, relative to the connection; empty or left out for its top folder. It need not exist yet.",
             "type": "string",
             "maxLength": 1024
@@ -8638,16 +9042,8 @@
             "description": "Every organization this credential can act in: an API key's own, or those the person selected when signing in to the app. Name one in the ZeroGen-Organization header."
           },
           "user": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "id"
-            ],
-            "description": "The person the credential acts as: the key's owner or the app's signed-in person"
+            "description": "The person the credential acts as: the key's owner or the app's signed-in person",
+            "$ref": "#/components/schemas/Creator"
           },
           "sandbox": {
             "anyOf": [
@@ -8865,6 +9261,7 @@
                   "render-to-real",
                   "hdr",
                   "outpaint",
+                  "video-compositing",
                   "reference-video-to-video",
                   "text-to-speech"
                 ]
@@ -8987,6 +9384,7 @@
                   "render-to-real",
                   "hdr",
                   "outpaint",
+                  "video-compositing",
                   "reference-video-to-video",
                   "text-to-speech"
                 ]
@@ -9074,7 +9472,7 @@
                     }
                   ]
                 },
-                "asset": {
+                "assetId": {
                   "type": "string",
                   "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
                   "description": "Library asset ID"
@@ -9087,7 +9485,7 @@
               },
               "required": [
                 "role",
-                "asset"
+                "assetId"
               ]
             },
             "description": "The request's inputs in order, each as the Library asset create would use: a url input's asset is the one ZeroGen imported for this quote. Send these as the create's inputs so it doesn't import the URLs again. Empty when the request has none"
@@ -9265,10 +9663,6 @@
                             }
                           ]
                         },
-                        "resourceUri": {
-                          "type": "string",
-                          "description": "Where this transport's client reads the asset, such as an MCP resource"
-                        },
                         "preview": {
                           "anyOf": [
                             {
@@ -9278,7 +9672,7 @@
                               "type": "null"
                             }
                           ],
-                          "description": "The asset's previews, or null until they're made after the asset is ready, and for assets with none, such as audio"
+                          "description": "The asset's previews, or null until they're made after the asset is ready, for assets with none, such as audio, and without library:read"
                         }
                       },
                       "required": [
@@ -9322,61 +9716,86 @@
                       "message"
                     ]
                   },
-                  "description": "What the provider ignored, such as an unused reference"
+                  "description": "What the provider ignored, such as an unused reference; [] for nothing"
                 },
                 "draft": {
-                  "type": "object",
-                  "properties": {
-                    "expiresAt": {
-                      "type": "string",
-                      "format": "date-time",
-                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-                      "description": "When upscaling this output closes"
-                    },
-                    "upscalable": {
-                      "type": "boolean",
-                      "description": "A final can be requested now: unexpired, with no final in progress"
-                    },
-                    "upscale": {
-                      "anyOf": [
-                        {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "expiresAt": {
                           "type": "string",
-                          "enum": [
-                            "upscaling",
-                            "upscaled"
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                          "description": "When upscaling this output closes"
+                        },
+                        "upscalable": {
+                          "type": "boolean",
+                          "description": "A final can be requested now: unexpired, with no final in progress"
+                        },
+                        "upscale": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "upscaling",
+                                "upscaled"
+                              ]
+                            },
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The newest final's state, or null when none was requested"
+                        },
+                        "finalResolution": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "description": "That final's resolution, one the model's draft control lists"
+                            },
+                            {
+                              "type": "null"
+                            }
                           ]
                         },
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
+                        "finalAssetId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "description": "The newest finished final's asset"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
-                      ],
-                      "description": "The newest final's state, or null when none was requested"
+                      },
+                      "required": [
+                        "expiresAt",
+                        "upscalable",
+                        "upscale",
+                        "finalResolution",
+                        "finalAssetId"
+                      ]
                     },
-                    "finalResolution": {
-                      "type": "string",
-                      "description": "That final's resolution, one the model's draft control lists"
-                    },
-                    "finalAssetId": {
-                      "type": "string",
-                      "description": "The newest finished final's asset"
+                    {
+                      "type": "null"
                     }
-                  },
-                  "required": [
-                    "expiresAt",
-                    "upscalable",
-                    "upscale"
                   ],
-                  "description": "A 480p Draft output; upscaling it makes a final with the same seed, at a resolution the model's draft control lists"
+                  "description": "For a 480p Draft output, when it can be upscaled to a final with the same seed; null for any other output"
                 }
               },
               "required": [
                 "index",
                 "status",
                 "asset",
-                "error"
+                "error",
+                "warnings",
+                "draft"
               ]
             }
           },
@@ -9428,43 +9847,51 @@
                 "description": "held: an amount is reserved and nothing is charged yet; charged: chargedMicroUsd is the final charge; released: the hold ended with no charge; null: billing never admitted the run, so nothing was held or charged"
               },
               "hold": {
-                "type": "object",
-                "properties": {
-                  "state": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "enum": [
-                          "running",
-                          "ended",
-                          "needs_attention"
-                        ]
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "running",
+                              "ended",
+                              "needs_attention"
+                            ]
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ],
+                        "description": "running: the run has not ended; ended: it ended and the hold is still pending; needs_attention: it has stayed pending 30 minutes after ending, or 24 hours after admission with no end recorded (endedAt then stays null), so ZeroGen is looking into it"
                       },
-                      {
-                        "type": "string"
+                      "endedAt": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "When the run ended; null while it runs or when no end was recorded"
                       }
+                    },
+                    "required": [
+                      "state",
+                      "endedAt"
                     ],
-                    "description": "running: the run has not ended; ended: it ended and the hold is still pending; needs_attention: it has stayed pending 30 minutes after ending, or 24 hours after admission with no end recorded (endedAt then stays null), so ZeroGen is looking into it"
+                    "description": "While held, where the run stands. It reports facts, not what settlement will do"
                   },
-                  "endedAt": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "format": "date-time",
-                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ],
-                    "description": "When the run ended; null while it runs or when no end was recorded"
+                  {
+                    "type": "null"
                   }
-                },
-                "required": [
-                  "state",
-                  "endedAt"
                 ],
-                "description": "While held, where the run stands. It reports facts, not what settlement will do"
+                "description": "While held, where the run stands; null in any other state. It reports facts, not what settlement will do"
               },
               "quotedMicroUsd": {
                 "anyOf": [
@@ -9509,6 +9936,7 @@
             "required": [
               "mode",
               "state",
+              "hold",
               "quotedMicroUsd",
               "heldMicroUsd",
               "chargedMicroUsd"
@@ -9561,19 +9989,6 @@
                 "type": "null"
               }
             ]
-          },
-          "finishedAt": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "When ZeroGen recorded the run's end; prefer endedAt to tell whether it has ended"
           },
           "endedAt": {
             "anyOf": [
@@ -9633,7 +10048,7 @@
                             }
                           ]
                         },
-                        "asset": {
+                        "assetId": {
                           "type": "string",
                           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
                           "description": "Library asset ID"
@@ -9646,7 +10061,7 @@
                       },
                       "required": [
                         "role",
-                        "asset"
+                        "assetId"
                       ]
                     }
                   },
@@ -9791,13 +10206,13 @@
                 },
                 "required": [
                   "model"
-                ],
-                "description": "What the run was asked to make, in the create request's shape, with each input as the Library asset it used, so a create can send it again. A stored setting the public request has no field for is left out. null for a transform or an upload"
+                ]
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "What the run was asked to make, in the create request's shape, with each input as the Library asset it used, so a create can send it again. A stored setting the public request has no field for is left out. null for a transform or an upload"
           },
           "webUrl": {
             "description": "Opens Generate's review of the run's first ready output in ZeroGen, on your organization's host, after sign-in. null until an output is ready, and for test keys. It can change until the run ends",
@@ -9821,7 +10236,6 @@
           "createdVia",
           "createdAt",
           "startedAt",
-          "finishedAt",
           "endedAt",
           "request",
           "webUrl"
@@ -9847,301 +10261,6 @@
         "required": [
           "data",
           "nextCursor"
-        ]
-      },
-      "AssetDeclaration": {
-        "type": "object",
-        "properties": {
-          "assetId": {
-            "type": "string"
-          },
-          "runId": {
-            "type": "string"
-          },
-          "asset": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "projectId": {
-                "type": "string"
-              },
-              "name": {
-                "type": "string",
-                "description": "The asset's name in the Library; untrusted content"
-              },
-              "type": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "enum": [
-                      "image",
-                      "video",
-                      "audio",
-                      "model3d"
-                    ]
-                  },
-                  {
-                    "type": "string"
-                  }
-                ]
-              },
-              "origin": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "enum": [
-                      "generated",
-                      "upload",
-                      "derived"
-                    ]
-                  },
-                  {
-                    "type": "string"
-                  }
-                ],
-                "description": "upload: added by a person or a URL import; generated: an output of a run; derived: made by a platform step, such as an extracted frame"
-              },
-              "mimeType": {
-                "type": "string"
-              },
-              "sizeBytes": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "width": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "exclusiveMinimum": 0,
-                    "maximum": 9007199254740991
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "height": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "exclusiveMinimum": 0,
-                    "maximum": 9007199254740991
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "durationMs": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "favorite": {
-                "type": "boolean",
-                "description": "The organization's shared favorite"
-              },
-              "labels": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string"
-                    },
-                    "name": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "name"
-                  ]
-                }
-              },
-              "runId": {
-                "description": "The run that made it, if any",
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "outputIndex": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "createdBy": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/Creator"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "Who made it: the run's creator for a generated or derived asset, the uploader for an upload; null when ZeroGen recorded no one"
-              },
-              "createdVia": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "enum": [
-                      "web",
-                      "agent",
-                      "mcp",
-                      "api"
-                    ]
-                  },
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "Where it was made: web (the ZeroGen app), agent (ZeroGen's Agent), mcp (an MCP client) or api (an API key or a signed-in app); null with createdBy"
-              },
-              "declared": {
-                "anyOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "tool": {
-                        "type": "object",
-                        "properties": {
-                          "name": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "type": "string"
-                          },
-                          "integration": {
-                            "type": "object",
-                            "properties": {
-                              "name": {
-                                "type": "string"
-                              },
-                              "version": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "name"
-                            ]
-                          },
-                          "models": {
-                            "type": "array",
-                            "items": {
-                              "type": "string"
-                            }
-                          }
-                        },
-                        "required": [
-                          "name"
-                        ]
-                      },
-                      "externalRef": {
-                        "type": "object",
-                        "properties": {
-                          "system": {
-                            "type": "string"
-                          },
-                          "id": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "system",
-                          "id"
-                        ]
-                      },
-                      "occurredAt": {
-                        "type": "string",
-                        "format": "date-time",
-                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-                      }
-                    },
-                    "required": [
-                      "tool"
-                    ]
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "Untrusted external upload provenance, or null when no declaration exists."
-              },
-              "createdAt": {
-                "type": "string",
-                "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-              },
-              "webUrl": {
-                "description": "Opens the asset's Library review in ZeroGen, on your organization's host, after sign-in. null for test keys, whose sandbox the app doesn't show",
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "attachmentCount": {
-                "description": "On a list: how many live attachments the asset has, when it has any and the organization has attachments enabled",
-                "type": "integer",
-                "minimum": -9007199254740991,
-                "maximum": 9007199254740991
-              }
-            },
-            "required": [
-              "id",
-              "projectId",
-              "name",
-              "type",
-              "origin",
-              "mimeType",
-              "sizeBytes",
-              "width",
-              "height",
-              "durationMs",
-              "favorite",
-              "labels",
-              "runId",
-              "outputIndex",
-              "createdBy",
-              "createdVia",
-              "declared",
-              "createdAt",
-              "webUrl"
-            ]
-          }
-        },
-        "required": [
-          "assetId",
-          "runId",
-          "asset"
         ]
       },
       "Upload": {
@@ -10176,7 +10295,7 @@
             ],
             "description": "upload_required: PUT the bytes, then complete; ready: the asset can be used"
           },
-          "assetId": {
+          "inputAssetId": {
             "description": "Once ready, the Library asset to send as a run input; an identical file already in the project is reused",
             "type": [
               "string",
@@ -10231,23 +10350,35 @@
             "description": "Where to PUT the file's exact bytes, with these headers, before expiresAt"
           },
           "folder": {
-            "description": "Whether the asset was added to the folder named at create",
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "filed": {
+                    "type": "boolean"
+                  },
+                  "error": {
+                    "description": "Why it wasn't added; null once it was",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "filed",
+                  "error"
+                ]
               },
-              "filed": {
-                "type": "boolean"
-              },
-              "error": {
-                "type": "string"
+              {
+                "type": "null"
               }
-            },
-            "required": [
-              "id",
-              "filed"
-            ]
+            ],
+            "description": "Whether the asset was added to the folder named at create, answered when the upload becomes ready; null when no folder was named, before then, and on a later read"
           }
         },
         "required": [
@@ -10255,8 +10386,9 @@
           "projectId",
           "runId",
           "status",
-          "assetId",
-          "upload"
+          "inputAssetId",
+          "upload",
+          "folder"
         ]
       },
       "Project": {
@@ -10285,11 +10417,18 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           },
           "attachments": {
-            "description": "On a read of one project: the live attachments on the project itself, not on its folders, clips or assets, without bodies, most recently updated first; untrusted content. Present only in organizations with attachments enabled",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AttachmentSummary"
-            }
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AttachmentSummary"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On a read of one project: the live attachments on the project itself, not on its folders, clips or assets, without bodies, most recently updated first; untrusted content. null on a list, without library:read, and where the organization has attachments off"
           }
         },
         "required": [
@@ -10298,7 +10437,8 @@
           "slug",
           "default",
           "apiSandbox",
-          "createdAt"
+          "createdAt",
+          "attachments"
         ]
       },
       "ProjectList": {
@@ -10503,68 +10643,121 @@
                         "type": "string"
                       },
                       "version": {
-                        "type": "string"
+                        "type": [
+                          "string",
+                          "null"
+                        ]
                       },
                       "integration": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "version": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "version"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "models": {
+                        "anyOf": [
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "version",
+                      "integration",
+                      "models"
+                    ]
+                  },
+                  "externalRef": {
+                    "anyOf": [
+                      {
                         "type": "object",
                         "properties": {
-                          "name": {
+                          "system": {
                             "type": "string"
                           },
-                          "version": {
+                          "id": {
                             "type": "string"
                           }
                         },
                         "required": [
-                          "name"
+                          "system",
+                          "id"
                         ]
                       },
-                      "models": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        }
+                      {
+                        "type": "null"
                       }
-                    },
-                    "required": [
-                      "name"
-                    ]
-                  },
-                  "externalRef": {
-                    "type": "object",
-                    "properties": {
-                      "system": {
-                        "type": "string"
-                      },
-                      "id": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "system",
-                      "id"
                     ]
                   },
                   "occurredAt": {
-                    "type": "string",
-                    "format": "date-time",
-                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
-                  "tool"
+                  "tool",
+                  "externalRef",
+                  "occurredAt"
                 ]
               },
               {
                 "type": "null"
               }
             ],
-            "description": "Untrusted external upload provenance, or null when no declaration exists."
+            "description": "Untrusted external upload provenance, or null when no declaration exists. Each claim the declaration left out is null."
           },
           "createdAt": {
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "deletedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it moved to Recently deleted, which restore undoes; null for a live asset"
           },
           "webUrl": {
             "description": "Opens the asset's Library review in ZeroGen, on your organization's host, after sign-in. null for test keys, whose sandbox the app doesn't show",
@@ -10574,10 +10767,17 @@
             ]
           },
           "attachmentCount": {
-            "description": "On a list: how many live attachments the asset has, when it has any and the organization has attachments enabled",
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many live attachments the asset has; null without library:read, and where the organization has attachments off"
           },
           "preview": {
             "anyOf": [
@@ -10588,7 +10788,7 @@
                 "type": "null"
               }
             ],
-            "description": "The asset's previews, or null until they're made after the asset is ready, and for assets with none, such as audio"
+            "description": "The asset's previews, or null until they're made after the asset is ready, for assets with none, such as audio, and without library:read"
           }
         },
         "required": [
@@ -10610,7 +10810,9 @@
           "createdVia",
           "declared",
           "createdAt",
+          "deletedAt",
           "webUrl",
+          "attachmentCount",
           "preview"
         ]
       },
@@ -10816,68 +11018,121 @@
                         "type": "string"
                       },
                       "version": {
-                        "type": "string"
+                        "type": [
+                          "string",
+                          "null"
+                        ]
                       },
                       "integration": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "version": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "version"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "models": {
+                        "anyOf": [
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "version",
+                      "integration",
+                      "models"
+                    ]
+                  },
+                  "externalRef": {
+                    "anyOf": [
+                      {
                         "type": "object",
                         "properties": {
-                          "name": {
+                          "system": {
                             "type": "string"
                           },
-                          "version": {
+                          "id": {
                             "type": "string"
                           }
                         },
                         "required": [
-                          "name"
+                          "system",
+                          "id"
                         ]
                       },
-                      "models": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        }
+                      {
+                        "type": "null"
                       }
-                    },
-                    "required": [
-                      "name"
-                    ]
-                  },
-                  "externalRef": {
-                    "type": "object",
-                    "properties": {
-                      "system": {
-                        "type": "string"
-                      },
-                      "id": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "system",
-                      "id"
                     ]
                   },
                   "occurredAt": {
-                    "type": "string",
-                    "format": "date-time",
-                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
-                  "tool"
+                  "tool",
+                  "externalRef",
+                  "occurredAt"
                 ]
               },
               {
                 "type": "null"
               }
             ],
-            "description": "Untrusted external upload provenance, or null when no declaration exists."
+            "description": "Untrusted external upload provenance, or null when no declaration exists. Each claim the declaration left out is null."
           },
           "createdAt": {
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "deletedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it moved to Recently deleted, which restore undoes; null for a live asset"
           },
           "webUrl": {
             "description": "Opens the asset's Library review in ZeroGen, on your organization's host, after sign-in. null for test keys, whose sandbox the app doesn't show",
@@ -10887,10 +11142,17 @@
             ]
           },
           "attachmentCount": {
-            "description": "On a list: how many live attachments the asset has, when it has any and the organization has attachments enabled",
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many live attachments the asset has; null without library:read, and where the organization has attachments off"
           },
           "prompt": {
             "description": "The prompt that generated it, bounded; untrusted content",
@@ -10918,11 +11180,18 @@
             ]
           },
           "attachments": {
-            "description": "The asset's live attachments, without bodies, most recently updated first; untrusted content. Present only in organizations with attachments enabled",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AttachmentSummary"
-            }
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AttachmentSummary"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The asset's live attachments, without bodies, most recently updated first; untrusted content. null without library:read, and where the organization has attachments off"
           },
           "preview": {
             "anyOf": [
@@ -10933,7 +11202,7 @@
                 "type": "null"
               }
             ],
-            "description": "The asset's previews, or null until they're made after the asset is ready, and for assets with none, such as audio"
+            "description": "The asset's previews, or null until they're made after the asset is ready, for assets with none, such as audio, and without library:read"
           }
         },
         "required": [
@@ -10955,9 +11224,12 @@
           "createdVia",
           "declared",
           "createdAt",
+          "deletedAt",
           "webUrl",
+          "attachmentCount",
           "prompt",
           "promptTruncated",
+          "attachments",
           "preview"
         ]
       },
@@ -11017,10 +11289,7 @@
       "AssetDelete": {
         "type": "object",
         "properties": {
-          "assetId": {
-            "type": "string"
-          },
-          "projectId": {
+          "id": {
             "type": "string"
           },
           "deletedAt": {
@@ -11031,8 +11300,7 @@
           }
         },
         "required": [
-          "assetId",
-          "projectId",
+          "id",
           "deletedAt"
         ]
       },
@@ -11062,7 +11330,7 @@
       "LineageAsset": {
         "type": "object",
         "properties": {
-          "assetId": {
+          "id": {
             "type": "string"
           },
           "depth": {
@@ -11075,9 +11343,18 @@
             "type": "boolean",
             "description": "False when the asset is no longer in the Library"
           },
-          "deleted": {
-            "type": "boolean",
-            "description": "True for an asset in Recently deleted"
+          "deletedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it moved to Recently deleted; null for a live asset"
           },
           "name": {
             "description": "Bounded; untrusted content",
@@ -11124,6 +11401,7 @@
                   "type": "string"
                 },
                 "role": {
+                  "description": "The input's role, as a run's inputs name it",
                   "type": [
                     "string",
                     "null"
@@ -11150,10 +11428,10 @@
           }
         },
         "required": [
-          "assetId",
+          "id",
           "depth",
           "found",
-          "deleted",
+          "deletedAt",
           "name",
           "origin",
           "mimeType",
@@ -11236,7 +11514,7 @@
       "AssetFolder": {
         "type": "object",
         "properties": {
-          "folderId": {
+          "id": {
             "type": "string"
           },
           "path": {
@@ -11244,15 +11522,23 @@
             "description": "The folder's names from the project root, such as Characters / Leo; bounded, untrusted content"
           },
           "attachmentCount": {
-            "description": "How many live attachments the folder has, when it has any and the organization has attachments enabled",
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many live attachments the folder has; null without library:read, and where the organization has attachments off"
           }
         },
         "required": [
-          "folderId",
-          "path"
+          "id",
+          "path",
+          "attachmentCount"
         ]
       },
       "AssetFolderList": {
@@ -11302,17 +11588,31 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           },
           "attachments": {
-            "description": "On a read of one folder: its live attachments, without bodies, most recently updated first; untrusted content. Present only in organizations with attachments enabled",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AttachmentSummary"
-            }
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AttachmentSummary"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On a read of one folder: its live attachments, without bodies, most recently updated first; untrusted content. null on a list, without library:read, and where the organization has attachments off"
           },
           "attachmentCount": {
-            "description": "On a list: how many live attachments the folder has, when it has any and the organization has attachments enabled",
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many live attachments the folder has; null without library:read, and where the organization has attachments off"
           }
         },
         "required": [
@@ -11320,56 +11620,34 @@
           "projectId",
           "parentId",
           "name",
-          "createdAt"
+          "createdAt",
+          "attachments",
+          "attachmentCount"
         ]
       },
       "FolderDelete": {
         "type": "object",
         "properties": {
-          "folderId": {
+          "id": {
             "type": "string",
             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
           },
-          "eventId": {
+          "deletedAt": {
             "type": "string",
-            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-            "description": "Use to undo this deletion"
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           },
-          "undoUntil": {
+          "restorableUntilAt": {
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-            "description": "Undo is available to the deleting member until this time"
+            "description": "The deleting member can restore it with POST /folders/{folderId}/restore until this time"
           }
         },
         "required": [
-          "folderId",
-          "eventId",
-          "undoUntil"
-        ]
-      },
-      "FolderRestore": {
-        "type": "object",
-        "properties": {
-          "rootId": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-          },
-          "parentId": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "rootId",
-          "parentId"
+          "id",
+          "deletedAt",
+          "restorableUntilAt"
         ]
       },
       "FolderList": {
@@ -11580,10 +11858,6 @@
                             }
                           ]
                         },
-                        "resourceUri": {
-                          "type": "string",
-                          "description": "Where this transport's client reads the asset, such as an MCP resource"
-                        },
                         "preview": {
                           "anyOf": [
                             {
@@ -11593,7 +11867,7 @@
                               "type": "null"
                             }
                           ],
-                          "description": "The asset's previews, or null until they're made after the asset is ready, and for assets with none, such as audio"
+                          "description": "The asset's previews, or null until they're made after the asset is ready, for assets with none, such as audio, and without library:read"
                         }
                       },
                       "required": [
@@ -11637,61 +11911,86 @@
                       "message"
                     ]
                   },
-                  "description": "What the provider ignored, such as an unused reference"
+                  "description": "What the provider ignored, such as an unused reference; [] for nothing"
                 },
                 "draft": {
-                  "type": "object",
-                  "properties": {
-                    "expiresAt": {
-                      "type": "string",
-                      "format": "date-time",
-                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-                      "description": "When upscaling this output closes"
-                    },
-                    "upscalable": {
-                      "type": "boolean",
-                      "description": "A final can be requested now: unexpired, with no final in progress"
-                    },
-                    "upscale": {
-                      "anyOf": [
-                        {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "expiresAt": {
                           "type": "string",
-                          "enum": [
-                            "upscaling",
-                            "upscaled"
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                          "description": "When upscaling this output closes"
+                        },
+                        "upscalable": {
+                          "type": "boolean",
+                          "description": "A final can be requested now: unexpired, with no final in progress"
+                        },
+                        "upscale": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "upscaling",
+                                "upscaled"
+                              ]
+                            },
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The newest final's state, or null when none was requested"
+                        },
+                        "finalResolution": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "description": "That final's resolution, one the model's draft control lists"
+                            },
+                            {
+                              "type": "null"
+                            }
                           ]
                         },
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
+                        "finalAssetId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "description": "The newest finished final's asset"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
-                      ],
-                      "description": "The newest final's state, or null when none was requested"
+                      },
+                      "required": [
+                        "expiresAt",
+                        "upscalable",
+                        "upscale",
+                        "finalResolution",
+                        "finalAssetId"
+                      ]
                     },
-                    "finalResolution": {
-                      "type": "string",
-                      "description": "That final's resolution, one the model's draft control lists"
-                    },
-                    "finalAssetId": {
-                      "type": "string",
-                      "description": "The newest finished final's asset"
+                    {
+                      "type": "null"
                     }
-                  },
-                  "required": [
-                    "expiresAt",
-                    "upscalable",
-                    "upscale"
                   ],
-                  "description": "A 480p Draft output; upscaling it makes a final with the same seed, at a resolution the model's draft control lists"
+                  "description": "For a 480p Draft output, when it can be upscaled to a final with the same seed; null for any other output"
                 }
               },
               "required": [
                 "index",
                 "status",
                 "asset",
-                "error"
+                "error",
+                "warnings",
+                "draft"
               ]
             }
           },
@@ -11743,43 +12042,51 @@
                 "description": "held: an amount is reserved and nothing is charged yet; charged: chargedMicroUsd is the final charge; released: the hold ended with no charge; null: billing never admitted the run, so nothing was held or charged"
               },
               "hold": {
-                "type": "object",
-                "properties": {
-                  "state": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "enum": [
-                          "running",
-                          "ended",
-                          "needs_attention"
-                        ]
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "running",
+                              "ended",
+                              "needs_attention"
+                            ]
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ],
+                        "description": "running: the run has not ended; ended: it ended and the hold is still pending; needs_attention: it has stayed pending 30 minutes after ending, or 24 hours after admission with no end recorded (endedAt then stays null), so ZeroGen is looking into it"
                       },
-                      {
-                        "type": "string"
+                      "endedAt": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "When the run ended; null while it runs or when no end was recorded"
                       }
+                    },
+                    "required": [
+                      "state",
+                      "endedAt"
                     ],
-                    "description": "running: the run has not ended; ended: it ended and the hold is still pending; needs_attention: it has stayed pending 30 minutes after ending, or 24 hours after admission with no end recorded (endedAt then stays null), so ZeroGen is looking into it"
+                    "description": "While held, where the run stands. It reports facts, not what settlement will do"
                   },
-                  "endedAt": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "format": "date-time",
-                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ],
-                    "description": "When the run ended; null while it runs or when no end was recorded"
+                  {
+                    "type": "null"
                   }
-                },
-                "required": [
-                  "state",
-                  "endedAt"
                 ],
-                "description": "While held, where the run stands. It reports facts, not what settlement will do"
+                "description": "While held, where the run stands; null in any other state. It reports facts, not what settlement will do"
               },
               "quotedMicroUsd": {
                 "anyOf": [
@@ -11824,6 +12131,7 @@
             "required": [
               "mode",
               "state",
+              "hold",
               "quotedMicroUsd",
               "heldMicroUsd",
               "chargedMicroUsd"
@@ -11876,19 +12184,6 @@
                 "type": "null"
               }
             ]
-          },
-          "finishedAt": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "When ZeroGen recorded the run's end; prefer endedAt to tell whether it has ended"
           },
           "endedAt": {
             "anyOf": [
@@ -11948,7 +12243,7 @@
                             }
                           ]
                         },
-                        "asset": {
+                        "assetId": {
                           "type": "string",
                           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
                           "description": "Library asset ID"
@@ -11961,7 +12256,7 @@
                       },
                       "required": [
                         "role",
-                        "asset"
+                        "assetId"
                       ]
                     }
                   },
@@ -12106,13 +12401,13 @@
                 },
                 "required": [
                   "model"
-                ],
-                "description": "What the run was asked to make, in the create request's shape, with each input as the Library asset it used, so a create can send it again. A stored setting the public request has no field for is left out. null for a transform or an upload"
+                ]
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "What the run was asked to make, in the create request's shape, with each input as the Library asset it used, so a create can send it again. A stored setting the public request has no field for is left out. null for a transform or an upload"
           },
           "webUrl": {
             "description": "Opens Generate's review of the run's first ready output in ZeroGen, on your organization's host, after sign-in. null until an output is ready, and for test keys. It can change until the run ends",
@@ -12140,7 +12435,6 @@
           "createdVia",
           "createdAt",
           "startedAt",
-          "finishedAt",
           "endedAt",
           "request",
           "webUrl",
@@ -12240,12 +12534,30 @@
             "type": "string"
           },
           "assetCount": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many assets carry it; null where the read didn't count them"
           },
-          "archived": {
-            "type": "boolean"
+          "archivedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was archived, which restore undoes; null for an active label"
           }
         },
         "required": [
@@ -12253,7 +12565,8 @@
           "name",
           "description",
           "color",
-          "archived"
+          "assetCount",
+          "archivedAt"
         ]
       },
       "LabelList": {
@@ -12396,10 +12709,8 @@
       "AttachmentSummary": {
         "type": "object",
         "properties": {
-          "attachmentId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          "id": {
+            "type": "string"
           },
           "title": {
             "type": "string"
@@ -12407,7 +12718,7 @@
           "description": {
             "type": "string"
           },
-          "bytes": {
+          "sizeBytes": {
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991,
@@ -12416,7 +12727,7 @@
           "version": {
             "type": "integer",
             "exclusiveMinimum": 0,
-            "maximum": 2147483647
+            "maximum": 9007199254740991
           },
           "updatedAt": {
             "type": "string",
@@ -12425,10 +12736,10 @@
           }
         },
         "required": [
-          "attachmentId",
+          "id",
           "title",
           "description",
-          "bytes",
+          "sizeBytes",
           "version",
           "updatedAt"
         ]
@@ -12436,10 +12747,8 @@
       "Attachment": {
         "type": "object",
         "properties": {
-          "attachmentId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          "id": {
+            "type": "string"
           },
           "title": {
             "type": "string"
@@ -12447,7 +12756,7 @@
           "description": {
             "type": "string"
           },
-          "bytes": {
+          "sizeBytes": {
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991,
@@ -12456,7 +12765,7 @@
           "version": {
             "type": "integer",
             "exclusiveMinimum": 0,
-            "maximum": 2147483647
+            "maximum": 9007199254740991
           },
           "updatedAt": {
             "type": "string",
@@ -12467,18 +12776,45 @@
             "$ref": "#/components/schemas/AttachmentParent"
           },
           "updatedBy": {
-            "type": "string"
+            "description": "Who saved it",
+            "$ref": "#/components/schemas/Creator"
+          },
+          "updatedVia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "web",
+                  "agent",
+                  "mcp",
+                  "api"
+                ]
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "Where it was saved: web (the ZeroGen app), agent (ZeroGen's Agent), mcp (an MCP client) or api (an API key)"
+          },
+          "updatedViaClient": {
+            "description": "The MCP client's name when updatedVia is mcp, or a registered app's when updatedVia is api, otherwise null; untrusted content",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
-          "attachmentId",
+          "id",
           "title",
           "description",
-          "bytes",
+          "sizeBytes",
           "version",
           "updatedAt",
           "parent",
-          "updatedBy"
+          "updatedBy",
+          "updatedVia",
+          "updatedViaClient"
         ]
       },
       "AttachmentList": {
@@ -12506,46 +12842,84 @@
       "AttachmentDetail": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string"
+          },
           "title": {
             "type": "string"
           },
           "description": {
             "type": "string"
           },
-          "body": {
-            "type": "string"
-          },
-          "parent": {
-            "$ref": "#/components/schemas/AttachmentParent"
+          "sizeBytes": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The body's size in UTF-8 bytes"
           },
           "version": {
             "type": "integer",
             "exclusiveMinimum": 0,
-            "maximum": 2147483647
+            "maximum": 9007199254740991
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/AttachmentParent"
+          },
+          "updatedBy": {
+            "description": "Who saved it",
+            "$ref": "#/components/schemas/Creator"
+          },
+          "updatedVia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "web",
+                  "agent",
+                  "mcp",
+                  "api"
+                ]
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "Where it was saved: web (the ZeroGen app), agent (ZeroGen's Agent), mcp (an MCP client) or api (an API key)"
+          },
+          "updatedViaClient": {
+            "description": "The MCP client's name when updatedVia is mcp, or a registered app's when updatedVia is api, otherwise null; untrusted content",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "body": {
+            "type": "string"
           },
           "latestVersion": {
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 2147483647
-          },
-          "savedAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          },
-          "savedBy": {
-            "type": "string"
           }
         },
         "required": [
+          "id",
           "title",
           "description",
-          "body",
-          "parent",
+          "sizeBytes",
           "version",
-          "latestVersion",
-          "savedAt",
-          "savedBy"
+          "updatedAt",
+          "parent",
+          "updatedBy",
+          "updatedVia",
+          "updatedViaClient",
+          "body",
+          "latestVersion"
         ]
       },
       "AttachmentVersion": {
@@ -12584,31 +12958,59 @@
               }
             ]
           },
-          "bytes": {
+          "sizeBytes": {
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991,
             "description": "The body's size in UTF-8 bytes"
           },
-          "savedAt": {
+          "updatedAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When this version was saved"
           },
-          "savedBy": {
-            "type": "string"
+          "updatedBy": {
+            "description": "Who saved it",
+            "$ref": "#/components/schemas/Creator"
+          },
+          "updatedVia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "web",
+                  "agent",
+                  "mcp",
+                  "api"
+                ]
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "Where it was saved: web (the ZeroGen app), agent (ZeroGen's Agent), mcp (an MCP client) or api (an API key)"
+          },
+          "updatedViaClient": {
+            "description": "The MCP client's name when updatedVia is mcp, or a registered app's when updatedVia is api, otherwise null; untrusted content",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "version",
           "operation",
           "restoredFrom",
-          "bytes",
-          "savedAt",
-          "savedBy"
+          "sizeBytes",
+          "updatedAt",
+          "updatedBy",
+          "updatedVia",
+          "updatedViaClient"
         ]
       },
-      "AttachmentVersions": {
+      "AttachmentVersionList": {
         "type": "object",
         "properties": {
           "data": {
@@ -12630,152 +13032,430 @@
           "nextCursor"
         ]
       },
-      "AttachmentCreate": {
-        "type": "object",
-        "properties": {
-          "projectId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "version": {
-            "type": "integer",
-            "exclusiveMinimum": 0,
-            "maximum": 2147483647
-          },
-          "attachmentId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "outcome": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "created",
-                  "unchanged"
-                ]
-              },
-              {
-                "type": "string"
-              }
-            ]
-          }
-        },
-        "required": [
-          "projectId",
-          "version",
-          "attachmentId",
-          "outcome"
-        ]
-      },
-      "AttachmentRevise": {
-        "type": "object",
-        "properties": {
-          "projectId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "version": {
-            "type": "integer",
-            "exclusiveMinimum": 0,
-            "maximum": 2147483647
-          },
-          "outcome": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "revised",
-                  "unchanged"
-                ]
-              },
-              {
-                "type": "string"
-              }
-            ]
-          }
-        },
-        "required": [
-          "projectId",
-          "version",
-          "outcome"
-        ]
-      },
       "AttachmentDelete": {
         "type": "object",
         "properties": {
-          "projectId": {
+          "id": {
             "type": "string",
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
-          "version": {
-            "type": "integer",
-            "exclusiveMinimum": 0,
-            "maximum": 2147483647
-          },
-          "outcome": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "deleted",
-                  "unchanged"
-                ]
-              },
-              {
-                "type": "string"
-              }
-            ]
+          "deletedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           }
         },
         "required": [
-          "projectId",
-          "version",
-          "outcome"
+          "id",
+          "deletedAt"
         ]
       },
-      "AttachmentRestore": {
+      "Clip": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string"
+          },
           "projectId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            "type": "string"
           },
-          "version": {
+          "name": {
+            "description": "Untrusted content; null for an unnamed clip",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "description": "Untrusted content: the first 500 characters of the clip's description",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "descriptionTruncated": {
+            "type": "boolean",
+            "description": "Whether the description continues past 500"
+          },
+          "versionCounts": {
+            "type": "object",
+            "properties": {
+              "ready": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "staged": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "generating": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "failed": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "hidden": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "ready",
+              "staged",
+              "generating",
+              "failed",
+              "hidden"
+            ],
+            "description": "The clip's shown versions by state, and how many are hidden"
+          },
+          "latestReadyVersionId": {
+            "description": "The highest-numbered shown version that's ready, with its asset not in Recently deleted, or null",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deletedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the clip was deleted, or null"
+          },
+          "attachmentCount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many live attachments the clip has; null without library:read, and where the organization has attachments off"
+          }
+        },
+        "required": [
+          "id",
+          "projectId",
+          "name",
+          "description",
+          "descriptionTruncated",
+          "versionCounts",
+          "latestReadyVersionId",
+          "deletedAt",
+          "attachmentCount"
+        ]
+      },
+      "ClipDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "name": {
+            "description": "Untrusted content; null for an unnamed clip",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "description": "Untrusted content: the clip's whole description",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "descriptionTruncated": {
+            "type": "boolean",
+            "description": "Always false here"
+          },
+          "versionCounts": {
+            "type": "object",
+            "properties": {
+              "ready": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "staged": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "generating": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "failed": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "hidden": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "ready",
+              "staged",
+              "generating",
+              "failed",
+              "hidden"
+            ],
+            "description": "The clip's shown versions by state, and how many are hidden"
+          },
+          "latestReadyVersionId": {
+            "description": "The highest-numbered shown version that's ready, with its asset not in Recently deleted, or null",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deletedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the clip was deleted, or null"
+          },
+          "attachmentCount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many live attachments the clip has; null without library:read, and where the organization has attachments off"
+          },
+          "attachments": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AttachmentSummary"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The clip's live attachments, without bodies, most recently updated first; untrusted content. null where the organization has attachments off"
+          }
+        },
+        "required": [
+          "id",
+          "projectId",
+          "name",
+          "description",
+          "descriptionTruncated",
+          "versionCounts",
+          "latestReadyVersionId",
+          "deletedAt",
+          "attachmentCount",
+          "attachments"
+        ]
+      },
+      "ClipList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Clip"
+            }
+          },
+          "nextCursor": {
+            "description": "Send as cursor, with the same filters, for the next page; null on the last",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
+      "ClipVersion": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "number": {
             "type": "integer",
             "exclusiveMinimum": 0,
-            "maximum": 2147483647
+            "maximum": 9007199254740991,
+            "description": "The version's number in its clip, from 1"
           },
-          "restoredFrom": {
-            "type": "integer",
-            "exclusiveMinimum": 0,
-            "maximum": 2147483647
-          },
-          "outcome": {
+          "state": {
             "anyOf": [
               {
                 "type": "string",
                 "enum": [
-                  "restored",
-                  "unchanged"
+                  "ready",
+                  "staged",
+                  "generating",
+                  "failed"
                 ]
               },
               {
                 "type": "string"
               }
+            ],
+            "description": "ready has an asset. staged is a saved recipe that hasn't run. generating is running, or finished and not yet attached. failed ended without an asset"
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "Story doesn't pick a hidden version by default or run it"
+          },
+          "assetId": {
+            "description": "The Library asset behind a ready version",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "assetDeleted": {
+            "type": "boolean",
+            "description": "Whether that asset is in Recently deleted, where it can't be downloaded until it's restored"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "image",
+                  "video"
+                ]
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The asset's media type, on a ready version"
+          },
+          "durationMs": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A ready video's length, when it's known"
+          },
+          "runId": {
+            "description": "The run that makes or made it, for a generated version, including one added from a run's output",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "runStatus": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "queued",
+                  "running",
+                  "succeeded",
+                  "partial",
+                  "failed",
+                  "cancelled"
+                ]
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "That run's status; read the run for its outputs, or a failed version's error"
+          },
+          "basedOnVersionId": {
+            "description": "The version this one started from",
+            "type": [
+              "string",
+              "null"
             ]
           }
         },
         "required": [
-          "projectId",
-          "version",
-          "restoredFrom",
-          "outcome"
+          "id",
+          "number",
+          "state",
+          "hidden",
+          "assetId",
+          "assetDeleted",
+          "type",
+          "durationMs",
+          "runId",
+          "runStatus",
+          "basedOnVersionId"
+        ]
+      },
+      "ClipVersionList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClipVersion"
+            }
+          },
+          "nextCursor": {
+            "description": "Send as cursor, with the same filters, for the next page; null on the last",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
         ]
       },
       "BucketConnection": {
@@ -12832,7 +13512,7 @@
       "BucketEntry": {
         "type": "object",
         "properties": {
-          "type": {
+          "kind": {
             "anyOf": [
               {
                 "type": "string",
@@ -12853,8 +13533,8 @@
             "type": "string",
             "description": "Relative to the connection: empty for its top folder, a folder ends in `/`, a file doesn't."
           },
-          "contentType": {
-            "description": "The type the file imports as; null for a folder",
+          "mimeType": {
+            "description": "The format the file imports as; null for a folder",
             "type": [
               "string",
               "null"
@@ -12902,10 +13582,10 @@
           }
         },
         "required": [
-          "type",
+          "kind",
           "name",
           "path",
-          "contentType",
+          "mimeType",
           "sizeBytes",
           "cannotImport",
           "retrievalFee",
@@ -13114,27 +13794,40 @@
             "type": "string"
           },
           "param": {
-            "type": "string"
+            "description": "The request field at fault, or null",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "retryable": {
             "type": "boolean"
           },
           "details": {
-            "type": "object",
-            "properties": {
-              "reason": {
-                "type": "string",
-                "description": "The cause. Stable for rate_limited (request_limit, running_cap, platform_capacity, url_import_limit) and permission_denied (scope_required, role_required, not_creator, feature_not_enabled, early_access, test_key_sandbox, browser_request); for a run or output error, for diagnosis only"
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "description": "The cause. Stable for rate_limited (request_limit, running_cap, platform_capacity, url_import_limit) and permission_denied (scope_required, role_required, not_creator, feature_not_enabled, early_access, test_key_sandbox, browser_request); for a run or output error, for diagnosis only"
+                  }
+                },
+                "additionalProperties": {}
+              },
+              {
+                "type": "null"
               }
-            },
-            "additionalProperties": {},
-            "description": "More facts about the error; each code says which it carries"
+            ],
+            "description": "More facts about the error, or null; each code says which it carries"
           }
         },
         "required": [
           "code",
           "message",
-          "retryable"
+          "param",
+          "retryable",
+          "details"
         ]
       },
       "ErrorResponse": {

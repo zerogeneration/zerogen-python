@@ -35,7 +35,7 @@ class Labels:
     def list(
         self,
         *,
-        include_archived: bool | None = None,
+        archived: bool | None = None,
         limit: int | None = None,
         cursor: str | None = None,
         **options: Unpack[RequestOptions],
@@ -43,14 +43,14 @@ class Labels:
         """Lists the organization's active labels.
 
         Args:
-            include_archived: Also list archived labels, for owners and admins.
+            archived: True: only archived labels, for owners and admins.
             limit: Labels per page, up to 100; default 20.
             cursor: `next_cursor` from an earlier page, with the same filters.
         """
         return self._client._list(
             LabelList.model_validate,
             "/labels",
-            {"includeArchived": include_archived, "limit": limit, "cursor": cursor},
+            {"archived": archived, "limit": limit, "cursor": cursor},
             options,
         )
 
@@ -131,7 +131,7 @@ class AsyncLabels:
     def list(
         self,
         *,
-        include_archived: bool | None = None,
+        archived: bool | None = None,
         limit: int | None = None,
         cursor: str | None = None,
         **options: Unpack[RequestOptions],
@@ -139,14 +139,14 @@ class AsyncLabels:
         """Lists the organization's active labels.
 
         Args:
-            include_archived: Also list archived labels, for owners and admins.
+            archived: True: only archived labels, for owners and admins.
             limit: Labels per page, up to 100; default 20.
             cursor: `next_cursor` from an earlier page, with the same filters.
         """
         return self._client._list(
             LabelList.model_validate,
             "/labels",
-            {"includeArchived": include_archived, "limit": limit, "cursor": cursor},
+            {"archived": archived, "limit": limit, "cursor": cursor},
             options,
         )
 

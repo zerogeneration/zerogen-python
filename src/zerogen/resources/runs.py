@@ -34,12 +34,12 @@ def has_ended(run: Run | TransformRun) -> bool:
     return run.ended_at is not None
 
 
-def _path(id: str) -> str:
-    return f"/runs/{quote(id, safe='')}"
+def _path(run_id: str) -> str:
+    return f"/runs/{quote(run_id, safe='')}"
 
 
-def _output_download_path(id: str, asset_id: str) -> str:
-    return f"{_path(id)}/outputs/{quote(asset_id, safe='')}/download"
+def _output_download_path(run_id: str, asset_id: str) -> str:
+    return f"{_path(run_id)}/outputs/{quote(asset_id, safe='')}/download"
 
 
 def _check_poll(poll: int) -> None:
@@ -131,7 +131,9 @@ class Runs:
             return run
         return self.wait_for(run.id, **without_idempotency_key(options))
 
-    def get(self, id: str, /, *, wait: int | None = None, **options: Unpack[RequestOptions]) -> Run:
+    def get(
+        self, run_id: str, /, *, wait: int | None = None, **options: Unpack[RequestOptions]
+    ) -> Run:
         """Reads any run in the organization.
 
         Args:
@@ -139,12 +141,12 @@ class Runs:
                 Without it, the response returns at once.
         """
         return self._client._request(
-            Run.model_validate, "GET", _path(id), wait=wait, options=options
+            Run.model_validate, "GET", _path(run_id), wait=wait, options=options
         )
 
     def wait_for(
         self,
-        id: str,
+        run_id: str,
         /,
         *,
         poll: int = MAX_WAIT_SECONDS,
@@ -165,36 +167,36 @@ class Runs:
         """
         _check_poll(poll)
         while True:
-            run = self._read(id, poll, cancel, options)
+            run = self._read(run_id, poll, cancel, options)
             if on_update is not None:
                 on_update(run)
             if has_ended(run):
                 return run
 
     def _read(
-        self, id: str, poll: int, cancel: threading.Event | None, options: RequestOptions
+        self, run_id: str, poll: int, cancel: threading.Event | None, options: RequestOptions
     ) -> Run:
         """Reads the run, waiting up to `poll` seconds for it to end. With `cancel`, reads in a
         thread, so the event can stop the wait while the read is in flight."""
         if cancel is None:
-            return self.get(id, wait=poll, **options)
+            return self.get(run_id, wait=poll, **options)
         if cancel.is_set():
-            raise WaitCancelledError(id)
+            raise WaitCancelledError(run_id)
         outcome: list[Run | BaseException] = []
         done = threading.Event()
 
         def read() -> None:
             try:
-                outcome.append(self.get(id, wait=poll, **options))
+                outcome.append(self.get(run_id, wait=poll, **options))
             except BaseException as error:
                 outcome.append(error)
             finally:
                 done.set()
 
-        threading.Thread(target=read, name=f"zerogen-wait-{id}", daemon=True).start()
+        threading.Thread(target=read, name=f"zerogen-wait-{run_id}", daemon=True).start()
         while not done.wait(_CANCEL_CHECK_SECONDS):
             if cancel.is_set():
-                raise WaitCancelledError(id)
+                raise WaitCancelledError(run_id)
         if isinstance(outcome[0], BaseException):
             raise outcome[0]
         return outcome[0]
@@ -243,17 +245,17 @@ class Runs:
             options,
         )
 
-    def cancel(self, id: str, /, **options: Unpack[PostRequestOptions]) -> Run:
+    def cancel(self, run_id: str, /, **options: Unpack[PostRequestOptions]) -> Run:
         """Stops a run's unfinished outputs. Outputs that already finished are kept and
         charged. An output its provider already started can't be stopped: the run stays
         `running`, and that output is delivered and charged when it finishes. You can cancel
         the runs you started; an owner or admin can cancel any."""
         return self._client._request(
-            Run.model_validate, "POST", f"{_path(id)}/cancel", options=options
+            Run.model_validate, "POST", f"{_path(run_id)}/cancel", options=options
         )
 
     def get_output_download(
-        self, id: str, asset_id: str, /, **options: Unpack[RequestOptions]
+        self, run_id: str, asset_id: str, /, **options: Unpack[RequestOptions]
     ) -> AssetDownload:
         """Reads a signed link to a succeeded output's original file, by the run's ID and the
         output's `asset.id`, with its filename, media type and size. Needs only `runs:read`.
@@ -262,19 +264,19 @@ class Runs:
         return self._client._request(
             AssetDownload.model_validate,
             "GET",
-            _output_download_path(id, asset_id),
+            _output_download_path(run_id, asset_id),
             options=options,
         )
 
     @overload
     def download_output(
-        self, id: str, asset_id: str, /, **options: Unpack[RequestOptions]
+        self, run_id: str, asset_id: str, /, **options: Unpack[RequestOptions]
     ) -> Download: ...
 
     @overload
     def download_output(
         self,
-        id: str,
+        run_id: str,
         asset_id: str,
         /,
         destination: DownloadDestination,
@@ -283,7 +285,7 @@ class Runs:
 
     def download_output(
         self,
-        id: str,
+        run_id: str,
         asset_id: str,
         /,
         destination: DownloadDestination | None = None,
@@ -299,14 +301,14 @@ class Runs:
         """
         return _downloads.download(
             self._client,
-            lambda: self.get_output_download(id, asset_id, **options),
+            lambda: self.get_output_download(run_id, asset_id, **options),
             destination,
             options,
         )
 
     def download_output_to(
         self,
-        id: str,
+        run_id: str,
         asset_id: str,
         directory: str | os.PathLike[str],
         /,
@@ -316,7 +318,7 @@ class Runs:
         `assets.download_to` does, with only `runs:read`, and returns where it saved it."""
         return _downloads.download_to(
             self._client,
-            lambda: self.get_output_download(id, asset_id, **options),
+            lambda: self.get_output_download(run_id, asset_id, **options),
             directory,
             options,
         )
@@ -373,7 +375,7 @@ class AsyncRuns:
         return await self.wait_for(run.id, **without_idempotency_key(options))
 
     async def get(
-        self, id: str, /, *, wait: int | None = None, **options: Unpack[RequestOptions]
+        self, run_id: str, /, *, wait: int | None = None, **options: Unpack[RequestOptions]
     ) -> Run:
         """Reads any run in the organization.
 
@@ -382,12 +384,12 @@ class AsyncRuns:
                 Without it, the response returns at once.
         """
         return await self._client._request(
-            Run.model_validate, "GET", _path(id), wait=wait, options=options
+            Run.model_validate, "GET", _path(run_id), wait=wait, options=options
         )
 
     async def wait_for(
         self,
-        id: str,
+        run_id: str,
         /,
         *,
         poll: int = MAX_WAIT_SECONDS,
@@ -406,7 +408,7 @@ class AsyncRuns:
         """
         _check_poll(poll)
         while True:
-            run = await self.get(id, wait=poll, **options)
+            run = await self.get(run_id, wait=poll, **options)
             if on_update is not None:
                 result = on_update(run)
                 if inspect.isawaitable(result):
@@ -458,17 +460,17 @@ class AsyncRuns:
             options,
         )
 
-    async def cancel(self, id: str, /, **options: Unpack[PostRequestOptions]) -> Run:
+    async def cancel(self, run_id: str, /, **options: Unpack[PostRequestOptions]) -> Run:
         """Stops a run's unfinished outputs. Outputs that already finished are kept and
         charged. An output its provider already started can't be stopped: the run stays
         `running`, and that output is delivered and charged when it finishes. You can cancel
         the runs you started; an owner or admin can cancel any."""
         return await self._client._request(
-            Run.model_validate, "POST", f"{_path(id)}/cancel", options=options
+            Run.model_validate, "POST", f"{_path(run_id)}/cancel", options=options
         )
 
     async def get_output_download(
-        self, id: str, asset_id: str, /, **options: Unpack[RequestOptions]
+        self, run_id: str, asset_id: str, /, **options: Unpack[RequestOptions]
     ) -> AssetDownload:
         """Reads a signed link to a succeeded output's original file, by the run's ID and the
         output's `asset.id`, with its filename, media type and size. Needs only `runs:read`.
@@ -477,19 +479,19 @@ class AsyncRuns:
         return await self._client._request(
             AssetDownload.model_validate,
             "GET",
-            _output_download_path(id, asset_id),
+            _output_download_path(run_id, asset_id),
             options=options,
         )
 
     @overload
     async def download_output(
-        self, id: str, asset_id: str, /, **options: Unpack[RequestOptions]
+        self, run_id: str, asset_id: str, /, **options: Unpack[RequestOptions]
     ) -> Download: ...
 
     @overload
     async def download_output(
         self,
-        id: str,
+        run_id: str,
         asset_id: str,
         /,
         destination: DownloadDestination,
@@ -498,7 +500,7 @@ class AsyncRuns:
 
     async def download_output(
         self,
-        id: str,
+        run_id: str,
         asset_id: str,
         /,
         destination: DownloadDestination | None = None,
@@ -514,14 +516,14 @@ class AsyncRuns:
         """
         return await _downloads.async_download(
             self._client,
-            lambda: self.get_output_download(id, asset_id, **options),
+            lambda: self.get_output_download(run_id, asset_id, **options),
             destination,
             options,
         )
 
     async def download_output_to(
         self,
-        id: str,
+        run_id: str,
         asset_id: str,
         directory: str | os.PathLike[str],
         /,
@@ -531,7 +533,7 @@ class AsyncRuns:
         `assets.download_to` does, with only `runs:read`, and returns where it saved it."""
         return await _downloads.async_download_to(
             self._client,
-            lambda: self.get_output_download(id, asset_id, **options),
+            lambda: self.get_output_download(run_id, asset_id, **options),
             directory,
             options,
         )

@@ -10,7 +10,7 @@ pip install zerogen
 ```
 
 The ZeroGen API refuses requests from browsers, so keep your API key on your
-server. Upgrading from 0.3? See [the migration notes](CHANGELOG.md#migrating-from-03).
+server. Upgrading from 0.5? See [the migration notes](CHANGELOG.md#migrating-from-05).
 
 ## Usage
 
@@ -165,14 +165,14 @@ run = zerogen.runs.create_and_wait(
     {
         "model": "openai/gpt-image-2/edit",
         "prompt": "Turn the sky into a sunset",
-        "inputs": [{"role": "source", "asset": upload.asset_id}],
+        "inputs": [{"role": "source", "assetId": upload.input_asset_id}],
     }
 )
 ```
 
 `upload` takes a path, the file's `bytes`, or a binary file object that can
 seek. It takes the media type from the filename's extension, or from
-`content_type`. It sends the file's SHA-256 digest, so a file the project
+`mime_type`. It sends the file's SHA-256 digest, so a file the project
 already has is reused instead of uploaded again.
 
 ## Transforms
@@ -214,7 +214,7 @@ saved = zerogen.uploads.upload(
             "version": "0.43.0",
             "integration": {"name": "zerogen-nodes", "version": "0.1.0"},
         },
-        "sources": [{"asset": upload.asset_id, "role": "reference"}],
+        "sources": [{"assetId": upload.input_asset_id, "role": "reference"}],
         "prompt": "A lighthouse at dawn",
         "externalRef": {"system": "comfyui", "id": "prompt-1"},
     },
@@ -276,14 +276,15 @@ item before it, so you can rebuild the graph as you page.
 `assets.delete` moves an asset to Recently deleted, where it leaves search, its
 folders and run inputs until `assets.restore` puts it back. `folders.delete`
 deletes a folder and its subfolders. You choose what happens to their assets:
-`"keep"` preserves them, and `"trash"` sends them to Recently deleted, including
-assets in other folders. Both deletes need the `library:delete` scope, which has
-to be granted explicitly, and test keys can't use it. Within an hour,
-`folders.restore` undoes your own folder deletion:
+`"keep"` preserves them, and `"delete"` sends them to Recently deleted,
+including assets in other folders. Both deletes need the `library:delete`
+scope, which has to be granted explicitly, and test keys can't use it.
+`folders.restore` undoes your own folder deletion until the response's
+`restorable_until_at`, 30 days later:
 
 ```python
 deleted = zerogen.folders.delete(folder.id, assets="keep")
-zerogen.folders.restore({"eventId": deleted.event_id})
+zerogen.folders.restore(deleted.id)
 ```
 
 To file into a folder path, such as a shot's `SH010/anim`, use
@@ -307,9 +308,9 @@ the version you read:
 
 ```python
 notes = zerogen.attachments.list(project.id)
-direction = zerogen.attachments.get(notes.data[0].attachment_id)
+direction = zerogen.attachments.get(notes.data[0].id)
 zerogen.attachments.revise(
-    notes.data[0].attachment_id,
+    notes.data[0].id,
     {"expectedVersion": direction.version, "body": direction.body + "\nKeep it quiet."},
 )
 ```
@@ -359,7 +360,7 @@ connections = zerogen.bucket_connections.list().data
 shots = next(connection for connection in connections if connection.can_import)
 
 entries = zerogen.bucket_connections.files(shots.id, path="SH010/").data
-paths = [e.path for e in entries if e.type == "file" and e.cannot_import is None][:10]
+paths = [e.path for e in entries if e.kind == "file" and e.cannot_import is None][:10]
 
 result = zerogen.bucket_connections.import_files(
     shots.id, {"projectId": project.id, "paths": paths}
@@ -371,11 +372,32 @@ for file in result.files:
 An import copies up to 10 files and reports each path's `status`:
 `"imported"`, `"exists"` when the project already holds those bytes,
 `"failed"`, or `"not_started"` when the request ran out of time, so send those
-paths again. `export_asset(connection_id, {"assetId": ..., "folder": ...})`
-writes one asset into a folder of the bucket. It never overwrites or deletes: a
+paths again. `export_asset(bucket_connection_id, {"assetId": ...,
+"destinationPath": ...})` writes one asset into a folder of the bucket. It never overwrites or deletes: a
 file already at that path comes back as `"exists"`. Neither costs anything in
 ZeroGen, but reading or writing a bucket can cost its owner a transfer or
 retrieval fee.
+
+## Story clips
+
+`clips` reads a project's Story clips and their versions, and attaches a
+Library image or video as a clip's newest version. Reads need the
+`story:read` scope, and reading a clip or its versions also needs
+`library:read`; attaching needs `story:edit`. Story has to be enabled for your
+organization, and test keys can't use it.
+
+```python
+for clip in zerogen.clips.list(project.id):
+    versions = zerogen.clips.versions(clip.id).data
+    ready = next((v for v in versions if v.state == "ready"), None)
+    if ready is not None:
+        print(clip.name, "is at version", ready.number)
+
+zerogen.clips.attach_version(clip.id, {"assetId": upload.input_asset_id})
+```
+
+Attaching an asset doesn't pick it to play anywhere. An asset already among
+the clip's versions returns that version.
 
 ## Downloads
 
