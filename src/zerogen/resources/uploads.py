@@ -246,9 +246,14 @@ def _signed(upload: Upload, response: httpx.Response) -> _Signed | None:
 def _pieces(target: UploadTarget, file: _File) -> list[_Piece]:
     if isinstance(target, UploadPartsTarget):
         pieces = [_Piece(part.offset_bytes, part.size_bytes, part.url) for part in target.parts]
-        if any(piece.offset + piece.size > file.size for piece in pieces):
+        # Only the last part may be short, so the parts fix the file's size to within one part,
+        # even when the target lists only the parts still missing.
+        largest = target.part_count * target.part_size_bytes
+        if not largest - target.part_size_bytes < file.size <= largest or any(
+            piece.offset + piece.size > file.size for piece in pieces
+        ):
             raise ValueError(
-                "The upload's parts run past the end of this file, so it isn't the file the "
+                "This file's size doesn't match the upload's parts, so it isn't the file the "
                 "upload was created for."
             )
         return pieces
@@ -943,7 +948,12 @@ class AsyncUploads:
                 if _expiring(target):
                     outcomes.append(False)
                     return
-                reader = await _open_reader(source)
+                try:
+                    reader = await _open_reader(source)
+                except Exception as error:
+                    failures.append(error)
+                    scope.cancel()
+                    return
                 try:
                     await self._client._storage(
                         "PUT",

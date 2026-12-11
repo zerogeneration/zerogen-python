@@ -493,6 +493,29 @@ def test_resumes_only_with_a_file_that_holds_the_missing_parts(make_client: Make
     assert len(calls) == 2
 
 
+def test_resumes_only_with_a_file_the_size_the_parts_imply(make_client: MakeClient) -> None:
+    zerogen, calls = make_client(json_response(pending(None)), json_response(pending(parts(2))))
+    with pytest.raises(ValueError, match="isn't the file"):
+        run(zerogen.uploads.resume("u1", CONTENT * 2))
+    assert len(calls) == 2
+
+
+def test_raises_an_async_uploads_file_error_as_itself(tmp_path: Path) -> None:
+    path = tmp_path / "cut.mp4"
+    path.write_bytes(CONTENT)
+    fake = Fake([json_response(pending(parts(1, 2, 3)), 201)])
+    zerogen = AsyncZeroGen(
+        api_key="zg_test_key",
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(fake.handle)),
+    )
+
+    def remove(_: Upload) -> None:
+        path.unlink()
+
+    with pytest.raises(FileNotFoundError):
+        anyio.run(lambda: zerogen.uploads.upload(path, on_created=remove))
+
+
 def test_resumes_on_an_api_without_targets_by_failing_clearly(make_client: MakeClient) -> None:
     zerogen, calls = make_client(
         json_response(upload(status="upload_required", inputAssetId=None, upload=None)),
