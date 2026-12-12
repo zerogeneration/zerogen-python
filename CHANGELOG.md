@@ -1,5 +1,65 @@
 # Changelog
 
+## Unreleased
+
+Recoverable uploads. `uploads.upload` works both with the API that completes
+an upload at once and with the one that sends large files in parts and
+completes them in the background, so code that calls it keeps working.
+
+### Migrating from 0.6
+
+Types change, and what `uploads.complete` can return.
+
+| 0.6 | Unreleased |
+| --- | --- |
+| `Upload.upload`, an `UploadUpload` with `url` | an `UploadTarget`: an `UploadSingleTarget` with `url`, or an `UploadPartsTarget`. Check `isinstance(target, UploadSingleTarget)` before reading `url` |
+| `Upload.status`, `upload_required` or `ready` | it can also be `processing` or `failed` |
+| `uploads.complete(upload_id)` returning a ready upload | it can return `processing`; pass `wait`, or read it with `uploads.get` |
+
+### Changes
+
+- `uploads.upload` sends a file larger than 64 MiB in parts, four at once by
+  default, set with `part_concurrency`, reading each from the file as it goes.
+  A part retries what can pass, up to `max_retries`. A part refused with `403`,
+  or about to start within 30 seconds of its link's expiry, gets a new link,
+  for as long as each round stores a part. When completing reports
+  `missingParts`, it sends them and completes again, up to three times.
+- `upload` waits while the upload processes, reading it with `Prefer: wait=60`
+  for as long as the API holds it. It raises `UploadFailedError`, a
+  `ZeroGenError` with the upload's `error`, when the upload fails. Its
+  `status` is the HTTP status of the response that reported the failure,
+  usually 200.
+- `uploads.resume(upload_id, file)` finishes an upload that stopped partway,
+  within 24 hours: it sends only the missing parts, completes the upload and
+  waits. It never declares. `upload` takes `on_created`, which gets the upload
+  as soon as it's created, to keep its ID.
+- `ZeroGen`'s `upload` and `resume` take `cancel`, a `threading.Event` that
+  stops every part in flight at its next mebibyte and raises
+  `UploadCancelledError`. With `AsyncZeroGen`, cancelling the task stops every
+  part, and computing the file's SHA-256 stops too, a chunk at a time,
+  instead of running on in a thread.
+- `uploads.reissue_target` signs a pending upload's target again, for only the
+  parts still missing. `uploads.complete` and `uploads.get` take `wait`.
+- Against an API without recoverable uploads, `complete` answers ready at
+  once. A target that expires, or that storage refuses, raises a
+  `ZeroGenError` saying the API can't sign a new one, with storage's status
+  and code, caused by storage's error.
+- A PUT to storage waits up to `timeout`, 120 seconds by default, on each
+  step, where 0.6 waited without limit, so a stalled part is retried.
+  Completing inside `upload` waits up to 900 seconds on each step, since an
+  API without asynchronous completion completes a large file in one request.
+- Uploads work with a stored sign-in and `organization` as with an API key,
+  and neither credential goes to storage.
+- When the API leaves an upload where `upload` can't take it further, at a
+  status this version doesn't know, ready without an asset, or with targets
+  that keep expiring before a part can start, it raises a `ZeroGenError`
+  where 0.6 raised `RuntimeError`. Its code is `unexpected_response`,
+  `retryable` is False, and its status and headers are the API's last
+  response's.
+- Types: `Upload.error`, `UploadTarget`, `UploadSingleTarget`,
+  `UploadPartsTarget`, `UploadPart`, `UploadFailedError` and
+  `UploadCancelledError`.
+
 ## 0.6.1
 
 - Sign in with ZeroGen works against production without a client ID:

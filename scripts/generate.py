@@ -42,6 +42,10 @@ CONSTRAINTS = {
     "maxProperties",
     "propertyNames",
 }
+NOT_YET_SENT = {"Upload": {"error"}}
+"""Response fields the document requires that the API in production doesn't send yet, so the
+models default them to None until it does. Upload.error comes with zerogeneration/platform#1581;
+drop it from here once that is in production."""
 COMMON = [
     "--input-file-type=openapi",
     "--target-python-version=3.10",
@@ -69,6 +73,9 @@ def main() -> None:
     names = request_names(spec)
     requests = {name: structural(schema) for name, schema in schemas.items() if name in names}
     responses = {name: loosen(schema) for name, schema in schemas.items() if name not in names}
+    for name, fields in NOT_YET_SENT.items():
+        required: list[str] = responses[name].get("required", [])
+        responses[name]["required"] = [field for field in required if field not in fields]
     with tempfile.TemporaryDirectory() as scratch:
         generate(
             document(spec, requests, Path(scratch, "requests.json")),

@@ -60,7 +60,7 @@ TARGET = {
     "method": "PUT",
     "url": "https://storage.example.com/u1",
     "headers": {"Content-Type": "image/png"},
-    "expiresAt": "2026-10-25T00:00:00.000Z",
+    "expiresAt": "2099-01-01T00:00:00.000Z",
 }
 
 
@@ -462,7 +462,7 @@ def test_uploads_bytes_to_the_target_without_the_api_key_then_completes(
     assert put.headers["content-type"] == "image/png"
     assert put.headers["content-length"] == "5"
     assert "authorization" not in put.headers
-    assert put.timeout["read"] is None
+    assert put.timeout["read"] == 120
     assert calls[2].url == "https://api.zerogen.com/v1/uploads/u1/complete"
 
 
@@ -663,15 +663,28 @@ def test_needs_a_name_and_a_type_it_can_send(make_client: MakeClient) -> None:
     assert calls == []
 
 
-def test_reports_a_target_that_refuses_the_bytes(make_client: MakeClient) -> None:
+def test_reports_a_target_refusing_the_bytes_when_the_api_cant_reissue_it(
+    make_client: MakeClient,
+) -> None:
     zerogen, calls = make_client(
         json_response(upload(status="upload_required", inputAssetId=None, upload=TARGET), 201),
         httpx.Response(403, text="<Error><Code>AccessDenied</Code></Error>"),
+        api_error(404, "not_found"),
     )
-    error = raises(Exception, lambda: zerogen.uploads.upload(HELLO, filename="hello.png"))
-    assert error.code == "unexpected_response"
-    assert error.status == 403
-    assert len(calls) == 2
+    error = raises(ZeroGenError, lambda: zerogen.uploads.upload(HELLO, filename="hello.png"))
+    assert type(error) is ZeroGenError
+    assert error.message == (
+        "Upload u1's target expired, and this API can't sign a new one. Upload the file again."
+    )
+    assert (error.status, error.code, error.retryable) == (403, "unexpected_response", False)
+    refusal = error.__cause__
+    assert isinstance(refusal, ZeroGenError)
+    assert (refusal.status, str(refusal)) == (
+        403,
+        "unexpected_response: Storage answered HTTP 403: AccessDenied",
+    )
+    assert calls[2].url == "https://api.zerogen.com/v1/uploads/u1/target"
+    assert len(calls) == 3
 
 
 def test_completes_an_upload_with_a_new_idempotency_key(make_client: MakeClient) -> None:
