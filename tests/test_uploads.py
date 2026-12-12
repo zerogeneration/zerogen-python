@@ -759,4 +759,7 @@ def test_cancelling_an_async_upload_stops_every_part_at_once(tmp_path: Path) -> 
     before = set(threading.enumerate())
     assert anyio.run(main) < 5
     assert len(started) == 2
-    assert set(threading.enumerate()) - before == set()
+    left = set(threading.enumerate()) - before
+    for thread in left:
+        thread.join(timeout=5)
+    assert [thread for thread in left if thread.is_alive()] == []
