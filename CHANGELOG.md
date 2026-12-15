@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.0
+
+- Comments: `assets.comments`, `assets.add_comment` and
+  `assets.update_comment` list an asset's comments and replies, add one, and
+  resolve or reopen one. `clips.comments` lists the comments written from a
+  Story clip.
+- `clips.update` renames a Story clip or rewrites its description.
+- `clips.lookup_versions` reads up to 100 Story versions by ID, each with its
+  `clip_id`, `sha256` and `size_bytes`.
+- Assets carry their file's `sha256`, or `None` where ZeroGen recorded none.
+- Naming preset fields take `folderFullPath`, `folderSeparator` and
+  `versionScope`.
+- The types take the API's newest model operations, such as `upscale-image`
+  and `upscale-video`.
+
 ## 0.6.1
 
 - Sign in with ZeroGen works against production without a client ID:

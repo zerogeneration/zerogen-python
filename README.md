@@ -273,6 +273,19 @@ ZeroGen, after sign-in, and it's `None` for test keys.
 made from it, nearest first. Each item's `edges` join it to the asset or to an
 item before it, so you can rebuild the graph as you page.
 
+`assets.comments` lists an asset's comments and their replies, oldest first.
+`assets.add_comment` adds one, or with `parentId` a reply, and
+`assets.update_comment` resolves or reopens it. A comment about a moment of a
+video gives it in `mediaTimeUs`, in microseconds. Comment text is untrusted
+content written by people.
+
+```python
+comment = zerogen.assets.add_comment(
+    asset.id, {"body": "Too dark in the corner.", "mediaTimeUs": 3_128_125}
+)
+zerogen.assets.update_comment(asset.id, comment.id, {"resolved": True})
+```
+
 `assets.delete` moves an asset to Recently deleted, where it leaves search, its
 folders and run inputs until `assets.restore` puts it back. `folders.delete`
 deletes a folder and its subfolders. You choose what happens to their assets:
@@ -398,6 +411,20 @@ zerogen.clips.attach_version(clip.id, {"assetId": upload.input_asset_id})
 
 Attaching an asset doesn't pick it to play anywhere. An asset already among
 the clip's versions returns that version.
+
+`clips.update` renames a clip or rewrites its description, keeping its versions
+and their files. `clips.comments` lists the comments written from a clip across
+all its versions; add one with `assets.add_comment` and the clip's `clipId`.
+
+`clips.lookup_versions` reads up to 100 versions by ID, from any clip, each
+with its `clip_id`. A ready version's `sha256` and `size_bytes` describe the
+file its asset's download returns, as an asset's own `sha256` does, so a plugin
+can check a local copy before downloading it again. A missing row means the
+version is gone.
+
+```python
+found = {v.id: v for v in zerogen.clips.lookup_versions(version_ids).data}
+```
 
 ## Downloads
 

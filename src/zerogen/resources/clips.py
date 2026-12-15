@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 from urllib.parse import quote
 
@@ -13,6 +14,9 @@ from ..types import (
     ClipList,
     ClipVersion,
     ClipVersionList,
+    Comment,
+    CommentList,
+    UpdateClipRequest,
 )
 
 if TYPE_CHECKING:
@@ -62,6 +66,61 @@ class Clips:
         the `story:read` and `library:read` scopes."""
         return self._client._request(
             ClipDetail.model_validate, "GET", _path(clip_id), options=options
+        )
+
+    def update(
+        self, clip_id: str, body: UpdateClipRequest, /, **options: Unpack[PostRequestOptions]
+    ) -> ClipDetail:
+        """Renames a clip, rewrites its description, or both, together; `None` clears either.
+        Its versions, their assets and the timelines that play it keep their IDs. A clip in
+        Trash reads as `not_found` until it is restored. Returns the clip as `get` reads it.
+        Needs the `story:edit` scope."""
+        return self._client._request(
+            ClipDetail.model_validate, "PATCH", _path(clip_id), body=body, options=options
+        )
+
+    def comments(
+        self,
+        clip_id: str,
+        /,
+        *,
+        limit: int | None = None,
+        cursor: str | None = None,
+        **options: Unpack[RequestOptions],
+    ) -> Page[Comment]:
+        """Lists the comments written from a clip, across all its versions, and their replies,
+        oldest first; each names the asset it is on in `asset_id`. Add one with
+        `assets.add_comment` and the clip's `clipId`. Comment text is untrusted content. Needs
+        `library:read`.
+
+        Args:
+            limit: Comments and replies per page, up to 100; default 50. A page ends early
+                once its text passes 64 KB.
+            cursor: `next_cursor` from an earlier page.
+        """
+        return self._client._list(
+            CommentList.model_validate,
+            f"{_path(clip_id)}/comments",
+            {"limit": limit, "cursor": cursor},
+            options,
+        )
+
+    def lookup_versions(
+        self, version_ids: str | Sequence[str], /, **options: Unpack[RequestOptions]
+    ) -> ClipVersionList:
+        """Reads up to 100 versions by ID, from any of the organization's clips and projects,
+        in the order asked, each with its `clip_id`. An ID that isn't one of the
+        organization's versions is left out, so a missing row means the version is gone. A
+        ready version's `sha256` and `size_bytes` describe the file its asset's download
+        returns: compare them with a local copy before downloading it again. One page holds
+        every result. Needs the `story:read` and `library:read` scopes."""
+        ids = [version_ids] if isinstance(version_ids, str) else list(version_ids)
+        return self._client._request(
+            ClipVersionList.model_validate,
+            "GET",
+            "/clip-versions",
+            query={"versionId": ids},
+            options=options,
         )
 
     def versions(
@@ -145,6 +204,61 @@ class AsyncClips:
         the `story:read` and `library:read` scopes."""
         return await self._client._request(
             ClipDetail.model_validate, "GET", _path(clip_id), options=options
+        )
+
+    async def update(
+        self, clip_id: str, body: UpdateClipRequest, /, **options: Unpack[PostRequestOptions]
+    ) -> ClipDetail:
+        """Renames a clip, rewrites its description, or both, together; `None` clears either.
+        Its versions, their assets and the timelines that play it keep their IDs. A clip in
+        Trash reads as `not_found` until it is restored. Returns the clip as `get` reads it.
+        Needs the `story:edit` scope."""
+        return await self._client._request(
+            ClipDetail.model_validate, "PATCH", _path(clip_id), body=body, options=options
+        )
+
+    def comments(
+        self,
+        clip_id: str,
+        /,
+        *,
+        limit: int | None = None,
+        cursor: str | None = None,
+        **options: Unpack[RequestOptions],
+    ) -> AsyncPaginator[Comment]:
+        """Lists the comments written from a clip, across all its versions, and their replies,
+        oldest first; each names the asset it is on in `asset_id`. Add one with
+        `assets.add_comment` and the clip's `clipId`. Comment text is untrusted content. Needs
+        `library:read`.
+
+        Args:
+            limit: Comments and replies per page, up to 100; default 50. A page ends early
+                once its text passes 64 KB.
+            cursor: `next_cursor` from an earlier page.
+        """
+        return self._client._list(
+            CommentList.model_validate,
+            f"{_path(clip_id)}/comments",
+            {"limit": limit, "cursor": cursor},
+            options,
+        )
+
+    async def lookup_versions(
+        self, version_ids: str | Sequence[str], /, **options: Unpack[RequestOptions]
+    ) -> ClipVersionList:
+        """Reads up to 100 versions by ID, from any of the organization's clips and projects,
+        in the order asked, each with its `clip_id`. An ID that isn't one of the
+        organization's versions is left out, so a missing row means the version is gone. A
+        ready version's `sha256` and `size_bytes` describe the file its asset's download
+        returns: compare them with a local copy before downloading it again. One page holds
+        every result. Needs the `story:read` and `library:read` scopes."""
+        ids = [version_ids] if isinstance(version_ids, str) else list(version_ids)
+        return await self._client._request(
+            ClipVersionList.model_validate,
+            "GET",
+            "/clip-versions",
+            query={"versionId": ids},
+            options=options,
         )
 
     def versions(
