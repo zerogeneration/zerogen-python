@@ -99,7 +99,66 @@ ATTACHMENT_DETAIL = {
     "sizeBytes": 11,
     **UPDATED,
 }
+COMMENT = {
+    "id": "c1",
+    "assetId": "a1",
+    "parentId": None,
+    "clipId": None,
+    "body": "Too dark in the corner.",
+    "mediaTimeUs": 3_128_125,
+    "createdAt": "2026-12-15T00:00:00.000Z",
+    "createdBy": CREATOR,
+    "resolvedAt": None,
+}
+CLIP: dict[str, Any] = {
+    "id": "k1",
+    "projectId": "p1",
+    "name": "SH010 Market, dawn",
+    "description": None,
+    "descriptionTruncated": False,
+    "versionCounts": {"ready": 1, "staged": 0, "generating": 0, "failed": 0, "hidden": 0},
+    "latestReadyVersionId": "v1",
+    "deletedAt": None,
+    "attachmentCount": 0,
+    "attachments": [],
+}
+VERSION = {
+    "id": "v1",
+    "clipId": "k1",
+    "number": 1,
+    "state": "ready",
+    "hidden": False,
+    "assetId": "a1",
+    "assetDeleted": False,
+    "type": "video",
+    "durationMs": 5000,
+    "sha256": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+    "sizeBytes": 5,
+    "runId": None,
+    "runStatus": None,
+    "basedOnVersionId": None,
+}
 ROUTES: list[tuple[Callable[[Client], object], str, Any, dict[str, Any]]] = [
+    (lambda z: z.assets.comments("a1"), "GET /assets/a1/comments", None, page(COMMENT)),
+    (
+        lambda z: z.assets.add_comment("a1", {"body": "Too dark.", "mediaTimeUs": 3_128_125}),
+        "POST /assets/a1/comments",
+        {"body": "Too dark.", "mediaTimeUs": 3_128_125},
+        COMMENT,
+    ),
+    (
+        lambda z: z.assets.update_comment("a1", "c1", {"resolved": True}),
+        "PATCH /assets/a1/comments/c1",
+        {"resolved": True},
+        {**COMMENT, "resolvedAt": "2026-12-15T01:00:00.000Z"},
+    ),
+    (
+        lambda z: z.clips.update("k1", {"name": "SH010 Market, dawn", "description": None}),
+        "PATCH /clips/k1",
+        {"name": "SH010 Market, dawn", "description": None},
+        CLIP,
+    ),
+    (lambda z: z.clips.comments("k1"), "GET /clips/k1/comments", None, page(COMMENT)),
     (lambda z: z.projects.get("p1"), "GET /projects/p1", None, PROJECT),
     (
         lambda z: z.assets.get("a1"),
@@ -898,3 +957,21 @@ def test_keeps_the_signature_out_of_httpxs_request_log(
     assert len(lines) == 2
     assert f"GET {API}/assets/a1/download " in lines[0]
     assert 'GET https://storage.example.com/a1.png "HTTP/1.1 200 OK"' in lines[1]
+
+
+def test_looks_up_versions_by_id_with_each_files_sha256(make_client: MakeClient) -> None:
+    zerogen, calls = make_client(json_response(page(VERSION)), json_response(page(VERSION)))
+    found = run(zerogen.clips.lookup_versions(["v1", "v2"]))
+    assert str(calls[0].url) == f"{API}/clip-versions?versionId=v1&versionId=v2"
+    assert [(v.id, v.clip_id, v.sha256, v.size_bytes) for v in found.data] == [
+        ("v1", "k1", VERSION["sha256"], 5)
+    ]
+    run(zerogen.clips.lookup_versions("v1"))
+    assert str(calls[1].url) == f"{API}/clip-versions?versionId=v1"
+
+
+def test_reads_a_comment_and_where_it_was_written(make_client: MakeClient) -> None:
+    zerogen, _ = make_client(json_response(page({**COMMENT, "clipId": "k1"})))
+    comment = first_page(zerogen.clips.comments("k1")).data[0]
+    assert (comment.asset_id, comment.clip_id, comment.media_time_us) == ("a1", "k1", 3_128_125)
+    assert comment.resolved_at is None

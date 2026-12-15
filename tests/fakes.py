@@ -189,6 +189,7 @@ def asset(id: str = "a1", **fields: Any) -> dict[str, Any]:
         "origin": "generated",
         "mimeType": "image/png",
         "sizeBytes": 5,
+        "sha256": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
         "width": 1024,
         "height": 1024,
         "durationMs": None,

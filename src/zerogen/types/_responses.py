@@ -106,6 +106,7 @@ class Model(BaseModel):
             "text-to-vector",
             "image-to-matte",
             "image-to-layers",
+            "upscale-image",
             "text-to-video",
             "image-to-video",
             "first-last-frame-to-video",
@@ -156,6 +157,7 @@ class ModelDetail(BaseModel):
             "text-to-vector",
             "image-to-matte",
             "image-to-layers",
+            "upscale-image",
             "text-to-video",
             "image-to-video",
             "first-last-frame-to-video",
@@ -1085,6 +1087,10 @@ class ClipList(BaseModel):
 
 class ClipVersion(BaseModel):
     id: str
+    clip_id: str = Field(..., alias="clipId")
+    """
+    The clip the version is in
+    """
     number: int
     """
     The version's number in its clip, from 1
@@ -1113,6 +1119,14 @@ class ClipVersion(BaseModel):
     """
     A ready video's length, when it's known
     """
+    sha256: str | None
+    """
+    A ready version's file: the lowercase hex SHA-256 of the bytes its asset's download returns, or null where ZeroGen recorded none
+    """
+    size_bytes: int | None = Field(..., alias="sizeBytes")
+    """
+    A ready version's file size in bytes, when it's known
+    """
     run_id: str | None = Field(..., alias="runId")
     """
     The run that makes or made it, for a generated version, including one added from a run's output
@@ -1131,6 +1145,47 @@ class ClipVersion(BaseModel):
 
 class ClipVersionList(BaseModel):
     data: list[ClipVersion]
+    next_cursor: str | None = Field(..., alias="nextCursor")
+    """
+    Send as cursor, with the same filters, for the next page; null on the last
+    """
+
+
+class Comment(BaseModel):
+    id: str
+    asset_id: str = Field(..., alias="assetId")
+    """
+    The asset the comment is on
+    """
+    parent_id: str | None = Field(..., alias="parentId")
+    """
+    The comment a reply is under; null for a comment
+    """
+    clip_id: str | None = Field(..., alias="clipId")
+    """
+    The Story clip the comment was written from; null outside any clip, and for a reply
+    """
+    body: str
+    """
+    Untrusted content written by a person: plain text, kept as written
+    """
+    media_time_us: int | None = Field(..., alias="mediaTimeUs")
+    """
+    The moment of a video the comment is about, in microseconds; null for the whole asset, and for a reply
+    """
+    created_at: datetime = Field(..., alias="createdAt")
+    created_by: Creator | None = Field(..., alias="createdBy")
+    """
+    The member who wrote it; null once they are gone
+    """
+    resolved_at: datetime | None = Field(..., alias="resolvedAt")
+    """
+    When the comment was resolved; null while it is open, and for a reply
+    """
+
+
+class CommentList(BaseModel):
+    data: list[Comment]
     next_cursor: str | None = Field(..., alias="nextCursor")
     """
     Send as cursor, with the same filters, for the next page; null on the last
@@ -1428,6 +1483,10 @@ class Asset(BaseModel):
     """
     mime_type: str = Field(..., alias="mimeType")
     size_bytes: int | None = Field(..., alias="sizeBytes")
+    sha256: str | None
+    """
+    The lowercase hex SHA-256 of the bytes the asset's download returns, or null where ZeroGen recorded none
+    """
     width: int | None
     height: int | None
     duration_ms: int | None = Field(..., alias="durationMs")
@@ -1494,6 +1553,10 @@ class AssetDetail(BaseModel):
     """
     mime_type: str = Field(..., alias="mimeType")
     size_bytes: int | None = Field(..., alias="sizeBytes")
+    sha256: str | None
+    """
+    The lowercase hex SHA-256 of the bytes the asset's download returns, or null where ZeroGen recorded none
+    """
     width: int | None
     height: int | None
     duration_ms: int | None = Field(..., alias="durationMs")

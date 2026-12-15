@@ -215,6 +215,9 @@ class CreateUploadRequestNamingDefinitionField(TypedDict, closed=True):
     dateFormat: str
     defaultValue: str
     folderRemoveSpaces: NotRequired[bool]
+    folderFullPath: NotRequired[bool]
+    folderSeparator: NotRequired[str]
+    versionScope: NotRequired[Literal["name", "folder"]]
 
 
 class CreateUploadRequestNamingDefinition(TypedDict, closed=True):
@@ -409,6 +412,9 @@ class CreateNamingPresetRequestDefinitionField(TypedDict, closed=True):
     dateFormat: str
     defaultValue: str
     folderRemoveSpaces: NotRequired[bool]
+    folderFullPath: NotRequired[bool]
+    folderSeparator: NotRequired[str]
+    versionScope: NotRequired[Literal["name", "folder"]]
 
 
 class CreateNamingPresetRequestDefinition(TypedDict, closed=True):
@@ -954,6 +960,43 @@ class AttachClipVersionRequest(TypedDict, closed=True):
     assetId: str
     """
     A ready Library image or video, from any of the organization's projects
+    """
+
+
+class UpdateClipRequest(TypedDict, closed=True):
+    name: NotRequired[str | None]
+    """
+    Up to 200 characters, or null for an unnamed clip; untrusted content
+    """
+    description: NotRequired[str | None]
+    """
+    Up to 500 characters, or null to clear it; untrusted content
+    """
+
+
+class CreateCommentRequest(TypedDict, closed=True):
+    body: str
+    """
+    Plain text, 1 to 4,000 characters once trimmed; stored as written and never interpreted
+    """
+    parentId: NotRequired[str]
+    """
+    Reply under this comment on the same asset; a reply takes no reply
+    """
+    clipId: NotRequired[str]
+    """
+    The Story clip the comment is written from, which has the asset as a version; a reply takes its comment's
+    """
+    mediaTimeUs: NotRequired[int]
+    """
+    The moment of a video the comment is about, in microseconds; a reply takes its comment's
+    """
+
+
+class UpdateCommentRequest(TypedDict, closed=True):
+    resolved: bool
+    """
+    true resolves the comment; false reopens it
     """
 
 

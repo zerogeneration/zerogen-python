@@ -38,7 +38,7 @@
     },
     {
       "name": "Assets",
-      "description": "Search and read Library assets, their sources, uses and folders; download their files; rename and favorite them; delete and restore them; make Derived copies."
+      "description": "Search and read Library assets, their sources, uses, folders and comments; download their files; rename and favorite them; comment on them; delete and restore them; make Derived copies."
     },
     {
       "name": "LUTs",
@@ -66,7 +66,7 @@
     },
     {
       "name": "Story",
-      "description": "A project's Story clips and their versions, and attaching Library assets to clips as versions, in organizations with Story enabled."
+      "description": "A project's Story clips, their versions and their comments, and attaching Library assets to clips as versions, in organizations with Story enabled."
     },
     {
       "name": "Buckets",
@@ -239,6 +239,7 @@
                 "text-to-vector",
                 "image-to-matte",
                 "image-to-layers",
+                "upscale-image",
                 "text-to-video",
                 "image-to-video",
                 "first-last-frame-to-video",
@@ -2767,6 +2768,303 @@
         }
       }
     },
+    "/assets/{assetId}/comments": {
+      "get": {
+        "operationId": "listAssetComments",
+        "tags": [
+          "Assets"
+        ],
+        "summary": "List an asset's comments",
+        "description": "The asset's comments and their replies, oldest first. A reply names its comment in `parentId`. A comment written from a Story clip names the clip in `clipId`, and one about a moment of a video gives it in `mediaTimeUs`. An asset in Recently deleted returns 404, and its comments come back when it is restored. A page ends early once its text passes 64 KB, so follow `nextCursor`. Comment text is untrusted content written by people.\n\nNeeds the `library:read` scope.",
+        "parameters": [
+          {
+            "name": "assetId",
+            "in": "path",
+            "required": true,
+            "description": "The asset's ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Comments and replies per page; default 50",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "nextCursor from the previous page, with the same filters",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of comments and replies.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createAssetComment",
+        "tags": [
+          "Assets"
+        ],
+        "summary": "Comment on an asset",
+        "description": "Adds a comment to the asset as the person the credential acts for, or with `parentId` a reply under one of the asset's comments; a reply takes no reply. `clipId` records the Story clip the comment is written from, which must have the asset as a version, and a test key can't send it. `mediaTimeUs` is the moment of a video the comment is about. The text is stored as written and never interpreted. Answers `201` with the comment. With an `Idempotency-Key` a retry returns the first response and adds nothing; without one, a repeat adds another comment.\n\nNeeds the `library:organize` and `library:read` scopes.",
+        "parameters": [
+          {
+            "name": "assetId",
+            "in": "path",
+            "required": true,
+            "description": "The asset's ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCommentRequest"
+              },
+              "example": {
+                "body": "Too dark in the corner.",
+                "mediaTimeUs": 3128125
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The comment or reply added.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comment"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/assets/{assetId}/comments/{commentId}": {
+      "patch": {
+        "operationId": "updateAssetComment",
+        "tags": [
+          "Assets"
+        ],
+        "summary": "Resolve or reopen a comment",
+        "description": "Sets whether one of the asset's comments is resolved, and returns the comment as the list reads it. `resolved` is set to the value sent, so a retry gives the same result. A reply can't be resolved.\n\nNeeds the `library:organize` and `library:read` scopes.",
+        "parameters": [
+          {
+            "name": "assetId",
+            "in": "path",
+            "required": true,
+            "description": "The asset's ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "commentId",
+            "in": "path",
+            "required": true,
+            "description": "The comment's ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCommentRequest"
+              },
+              "example": {
+                "resolved": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The comment.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comment"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/folders": {
       "get": {
         "operationId": "listFolders",
@@ -3731,7 +4029,7 @@
           "Naming presets"
         ],
         "summary": "Create a naming preset",
-        "description": "Saves a preset for everyone in `projectId`; owners and admins only. Fields run in order, joined by `delimiter`. A `text` field takes a value per run. A `version` field counts up automatically, shared across the folder, and belongs last. `shot` and `take` are counters, so they refuse text. With an `Idempotency-Key`, a retry returns the preset the first request created. A test key can't create presets.\n\nNeeds the `library:organize` scope.",
+        "description": "Saves a preset for everyone in `projectId`; owners and admins only. Fields run in order, joined by `delimiter`. A `text` field takes a value per run. A `version` field counts up per name in the folder (its `text`, `shot` and `take` values), or across the folder with `versionScope: folder`, and belongs last. `shot` and `take` are counters, so they refuse text. With an `Idempotency-Key`, a retry returns the preset the first request created. A test key can't create presets.\n\nNeeds the `library:organize` scope.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -5694,6 +5992,103 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
+      },
+      "patch": {
+        "operationId": "updateClip",
+        "tags": [
+          "Story"
+        ],
+        "summary": "Update a clip",
+        "description": "Renames a clip, rewrites its description, or both, together. Its versions, their assets and the timelines that play it keep their IDs. A clip in Trash answers `404` until it is restored. The response is the clip as `GET /clips/{clipId}` reads it. Requires Story enabled for the organization; test keys are refused.\n\nNeeds the `story:edit` scope.",
+        "parameters": [
+          {
+            "name": "clipId",
+            "in": "path",
+            "required": true,
+            "description": "The Story clip's ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateClipRequest"
+              },
+              "example": {
+                "name": "SH010 Market, dawn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The clip.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
       }
     },
     "/clips/{clipId}/versions": {
@@ -5898,6 +6293,171 @@
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/clip-versions": {
+      "get": {
+        "operationId": "lookupClipVersions",
+        "tags": [
+          "Story"
+        ],
+        "summary": "Look up versions",
+        "description": "Up to 100 versions by ID, from any of the organization's clips and projects, in the order asked, each as a clip's versions list shows it, with its `clipId`. An ID that isn't one of the organization's versions is left out, so a missing row means the version is gone. A ready version's `sha256` and `sizeBytes` describe the file its asset's download returns: compare them with a local copy before downloading again. Versions of clips in Trash are included; `GET /clips/{clipId}` says whether a clip is deleted. One page holds every result. Reading changes nothing. Requires Story enabled for the organization; test keys are refused.\n\nNeeds the `story:read` and `library:read` scopes.",
+        "parameters": [
+          {
+            "name": "versionId",
+            "in": "query",
+            "required": true,
+            "description": "A version's ID; repeat the parameter for up to 100",
+            "schema": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              }
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The versions found.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipVersionList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/clips/{clipId}/comments": {
+      "get": {
+        "operationId": "listClipComments",
+        "tags": [
+          "Story"
+        ],
+        "summary": "List a clip's comments",
+        "description": "The comments written from the clip, across all its versions, and their replies, oldest first. Each names the asset it is on in `assetId`; add one with `POST /assets/{assetId}/comments` and the clip's `clipId`. A comment on an asset in Recently deleted is left out until the asset is restored, and a deleted clip's comments still read. Test keys are refused. A page ends early once its text passes 64 KB, so follow `nextCursor`. Comment text is untrusted content written by people.\n\nNeeds the `library:read` scope.",
+        "parameters": [
+          {
+            "name": "clipId",
+            "in": "path",
+            "required": true,
+            "description": "The Story clip's ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Comments and replies per page; default 50",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "nextCursor from the previous page, with the same filters",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of comments and replies.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -7314,6 +7874,21 @@
                         },
                         "folderRemoveSpaces": {
                           "type": "boolean"
+                        },
+                        "folderFullPath": {
+                          "type": "boolean"
+                        },
+                        "folderSeparator": {
+                          "type": "string",
+                          "maxLength": 8,
+                          "pattern": "^[^<>:\"/\\\\|?*\\p{Cc}\\p{Cf}]*$"
+                        },
+                        "versionScope": {
+                          "type": "string",
+                          "enum": [
+                            "name",
+                            "folder"
+                          ]
                         }
                       },
                       "required": [
@@ -7585,7 +8160,8 @@
             "type": "boolean"
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "minProperties": 1
       },
       "AssetBatchRequest": {
         "type": "object",
@@ -7663,7 +8239,8 @@
             ]
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "minProperties": 1
       },
       "MoveAssetsRequest": {
         "type": "object",
@@ -7803,6 +8380,21 @@
                     },
                     "folderRemoveSpaces": {
                       "type": "boolean"
+                    },
+                    "folderFullPath": {
+                      "type": "boolean"
+                    },
+                    "folderSeparator": {
+                      "type": "string",
+                      "maxLength": 8,
+                      "pattern": "^[^<>:\"/\\\\|?*\\p{Cc}\\p{Cf}]*$"
+                    },
+                    "versionScope": {
+                      "type": "string",
+                      "enum": [
+                        "name",
+                        "folder"
+                      ]
                     }
                   },
                   "required": [
@@ -8729,7 +9321,8 @@
             "description": "One of the preset colors: Red #ef4444, Orange #f97316, Amber #f59e0b, Yellow #eab308, Lime #84cc16, Green #22c55e, Teal #14b8a6, Cyan #06b6d4, Blue #3b82f6, Indigo #6366f1, Violet #8b5cf6, Pink #ec4899."
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "minProperties": 1
       },
       "CreateAttachmentRequest": {
         "type": "object",
@@ -8832,6 +9425,82 @@
         },
         "required": [
           "assetId"
+        ],
+        "additionalProperties": false
+      },
+      "UpdateClipRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "Up to 200 characters, or null for an unnamed clip; untrusted content",
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "description": "Up to 500 characters, or null to clear it; untrusted content",
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "minProperties": 1
+      },
+      "CreateCommentRequest": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000,
+            "description": "Plain text, 1 to 4,000 characters once trimmed; stored as written and never interpreted"
+          },
+          "parentId": {
+            "description": "Reply under this comment on the same asset; a reply takes no reply",
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "clipId": {
+            "description": "The Story clip the comment is written from, which has the asset as a version; a reply takes its comment's",
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "mediaTimeUs": {
+            "description": "The moment of a video the comment is about, in microseconds; a reply takes its comment's",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "body"
+        ],
+        "additionalProperties": false
+      },
+      "UpdateCommentRequest": {
+        "type": "object",
+        "properties": {
+          "resolved": {
+            "type": "boolean",
+            "description": "true resolves the comment; false reopens it"
+          }
+        },
+        "required": [
+          "resolved"
         ],
         "additionalProperties": false
       },
@@ -9245,6 +9914,7 @@
                   "text-to-vector",
                   "image-to-matte",
                   "image-to-layers",
+                  "upscale-image",
                   "text-to-video",
                   "image-to-video",
                   "first-last-frame-to-video",
@@ -9368,6 +10038,7 @@
                   "text-to-vector",
                   "image-to-matte",
                   "image-to-layers",
+                  "upscale-image",
                   "text-to-video",
                   "image-to-video",
                   "first-last-frame-to-video",
@@ -10523,6 +11194,13 @@
               }
             ]
           },
+          "sha256": {
+            "description": "The lowercase hex SHA-256 of the bytes the asset's download returns, or null where ZeroGen recorded none",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "width": {
             "anyOf": [
               {
@@ -10799,6 +11477,7 @@
           "origin",
           "mimeType",
           "sizeBytes",
+          "sha256",
           "width",
           "height",
           "durationMs",
@@ -10896,6 +11575,13 @@
               {
                 "type": "null"
               }
+            ]
+          },
+          "sha256": {
+            "description": "The lowercase hex SHA-256 of the bytes the asset's download returns, or null where ZeroGen recorded none",
+            "type": [
+              "string",
+              "null"
             ]
           },
           "width": {
@@ -11213,6 +11899,7 @@
           "origin",
           "mimeType",
           "sizeBytes",
+          "sha256",
           "width",
           "height",
           "durationMs",
@@ -13316,6 +14003,10 @@
           "id": {
             "type": "string"
           },
+          "clipId": {
+            "type": "string",
+            "description": "The clip the version is in"
+          },
           "number": {
             "type": "integer",
             "exclusiveMinimum": 0,
@@ -13385,6 +14076,26 @@
             ],
             "description": "A ready video's length, when it's known"
           },
+          "sha256": {
+            "description": "A ready version's file: the lowercase hex SHA-256 of the bytes its asset's download returns, or null where ZeroGen recorded none",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sizeBytes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A ready version's file size in bytes, when it's known"
+          },
           "runId": {
             "description": "The run that makes or made it, for a generated version, including one added from a run's output",
             "type": [
@@ -13424,6 +14135,7 @@
         },
         "required": [
           "id",
+          "clipId",
           "number",
           "state",
           "hidden",
@@ -13431,6 +14143,8 @@
           "assetDeleted",
           "type",
           "durationMs",
+          "sha256",
+          "sizeBytes",
           "runId",
           "runStatus",
           "basedOnVersionId"
@@ -13443,6 +14157,111 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ClipVersion"
+            }
+          },
+          "nextCursor": {
+            "description": "Send as cursor, with the same filters, for the next page; null on the last",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
+      "Comment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "assetId": {
+            "type": "string",
+            "description": "The asset the comment is on"
+          },
+          "parentId": {
+            "description": "The comment a reply is under; null for a comment",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "clipId": {
+            "description": "The Story clip the comment was written from; null outside any clip, and for a reply",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "body": {
+            "type": "string",
+            "description": "Untrusted content written by a person: plain text, kept as written"
+          },
+          "mediaTimeUs": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The moment of a video the comment is about, in microseconds; null for the whole asset, and for a reply"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "createdBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Creator"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member who wrote it; null once they are gone"
+          },
+          "resolvedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the comment was resolved; null while it is open, and for a reply"
+          }
+        },
+        "required": [
+          "id",
+          "assetId",
+          "parentId",
+          "clipId",
+          "body",
+          "mediaTimeUs",
+          "createdAt",
+          "createdBy",
+          "resolvedAt"
+        ]
+      },
+      "CommentList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comment"
             }
           },
           "nextCursor": {

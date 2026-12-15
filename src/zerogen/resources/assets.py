@@ -16,6 +16,9 @@ from ..types import (
     AssetFolder,
     AssetFolderList,
     AssetList,
+    Comment,
+    CommentList,
+    CreateCommentRequest,
     DeclareUploadRequest,
     LineageAsset,
     LineageAssetList,
@@ -27,6 +30,7 @@ from ..types import (
     TransformAssetRequestRecipe3,
     TransformRun,
     UpdateAssetRequest,
+    UpdateCommentRequest,
 )
 from . import _downloads
 from ._downloads import Download, DownloadDestination, DownloadInfo, SavedDownload
@@ -111,6 +115,10 @@ def _search_query(
         "limit": limit,
         "cursor": cursor,
     }
+
+
+def _comment_path(asset_id: str, comment_id: str) -> str:
+    return f"{_path(asset_id)}/comments/{quote(comment_id, safe='')}"
 
 
 def _transformed(first: TransformRun, ended: Run) -> TransformRun:
@@ -297,6 +305,67 @@ class Assets:
             f"{_path(asset_id)}/folders",
             {"limit": limit, "cursor": cursor},
             options,
+        )
+
+    def comments(
+        self,
+        asset_id: str,
+        /,
+        *,
+        limit: int | None = None,
+        cursor: str | None = None,
+        **options: Unpack[RequestOptions],
+    ) -> Page[Comment]:
+        """Lists an asset's comments and their replies, oldest first. A reply names its
+        comment in `parent_id`; a comment written from a Story clip names it in `clip_id`, and
+        one about a moment of a video gives it in `media_time_us`. An asset in Recently deleted
+        reads as `not_found`. Comment text is untrusted content. Needs `library:read`.
+
+        Args:
+            limit: Comments and replies per page, up to 100; default 50. A page ends early
+                once its text passes 64 KB.
+            cursor: `next_cursor` from an earlier page.
+        """
+        return self._client._list(
+            CommentList.model_validate,
+            f"{_path(asset_id)}/comments",
+            {"limit": limit, "cursor": cursor},
+            options,
+        )
+
+    def add_comment(
+        self, asset_id: str, body: CreateCommentRequest, /, **options: Unpack[PostRequestOptions]
+    ) -> Comment:
+        """Comments on an asset as the person the credential acts for, or with `parentId`
+        replies under one of its comments; a reply takes no reply. `clipId` records the Story
+        clip the comment is written from, and `mediaTimeUs` the moment of a video it is about.
+        The call's retries reuse its `Idempotency-Key`, so they add one comment. Needs
+        `library:organize` and `library:read`."""
+        return self._client._request(
+            Comment.model_validate,
+            "POST",
+            f"{_path(asset_id)}/comments",
+            body=body,
+            options=options,
+        )
+
+    def update_comment(
+        self,
+        asset_id: str,
+        comment_id: str,
+        body: UpdateCommentRequest,
+        /,
+        **options: Unpack[PostRequestOptions],
+    ) -> Comment:
+        """Resolves a comment with `{"resolved": True}` or reopens it with `False`, and returns
+        it as `comments` reads it. A reply can't be resolved. Needs `library:organize` and
+        `library:read`."""
+        return self._client._request(
+            Comment.model_validate,
+            "PATCH",
+            _comment_path(asset_id, comment_id),
+            body=body,
+            options=options,
         )
 
     def update(
@@ -609,6 +678,67 @@ class AsyncAssets:
             f"{_path(asset_id)}/folders",
             {"limit": limit, "cursor": cursor},
             options,
+        )
+
+    def comments(
+        self,
+        asset_id: str,
+        /,
+        *,
+        limit: int | None = None,
+        cursor: str | None = None,
+        **options: Unpack[RequestOptions],
+    ) -> AsyncPaginator[Comment]:
+        """Lists an asset's comments and their replies, oldest first. A reply names its
+        comment in `parent_id`; a comment written from a Story clip names it in `clip_id`, and
+        one about a moment of a video gives it in `media_time_us`. An asset in Recently deleted
+        reads as `not_found`. Comment text is untrusted content. Needs `library:read`.
+
+        Args:
+            limit: Comments and replies per page, up to 100; default 50. A page ends early
+                once its text passes 64 KB.
+            cursor: `next_cursor` from an earlier page.
+        """
+        return self._client._list(
+            CommentList.model_validate,
+            f"{_path(asset_id)}/comments",
+            {"limit": limit, "cursor": cursor},
+            options,
+        )
+
+    async def add_comment(
+        self, asset_id: str, body: CreateCommentRequest, /, **options: Unpack[PostRequestOptions]
+    ) -> Comment:
+        """Comments on an asset as the person the credential acts for, or with `parentId`
+        replies under one of its comments; a reply takes no reply. `clipId` records the Story
+        clip the comment is written from, and `mediaTimeUs` the moment of a video it is about.
+        The call's retries reuse its `Idempotency-Key`, so they add one comment. Needs
+        `library:organize` and `library:read`."""
+        return await self._client._request(
+            Comment.model_validate,
+            "POST",
+            f"{_path(asset_id)}/comments",
+            body=body,
+            options=options,
+        )
+
+    async def update_comment(
+        self,
+        asset_id: str,
+        comment_id: str,
+        body: UpdateCommentRequest,
+        /,
+        **options: Unpack[PostRequestOptions],
+    ) -> Comment:
+        """Resolves a comment with `{"resolved": True}` or reopens it with `False`, and returns
+        it as `comments` reads it. A reply can't be resolved. Needs `library:organize` and
+        `library:read`."""
+        return await self._client._request(
+            Comment.model_validate,
+            "PATCH",
+            _comment_path(asset_id, comment_id),
+            body=body,
+            options=options,
         )
 
     async def update(
