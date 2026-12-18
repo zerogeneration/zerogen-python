@@ -974,6 +974,21 @@ class UpdateClipRequest(TypedDict, closed=True):
     """
 
 
+class CreateClipRequest(TypedDict, closed=True):
+    projectId: str
+    """
+    The project the clip goes in
+    """
+    name: str
+    """
+    Up to 200 characters; names needn't be unique. Untrusted content
+    """
+    assetId: str
+    """
+    A ready Library image or video in that project, which becomes version 1
+    """
+
+
 class CreateCommentRequest(TypedDict, closed=True):
     body: str
     """

@@ -393,11 +393,11 @@ retrieval fee.
 
 ## Story clips
 
-`clips` reads a project's Story clips and their versions, and attaches a
-Library image or video as a clip's newest version. Reads need the
-`story:read` scope, and reading a clip or its versions also needs
-`library:read`; attaching needs `story:edit`. Story has to be enabled for your
-organization, and test keys can't use it.
+`clips` reads a project's Story clips and their versions, creates a clip from a
+Library image or video, and attaches one as a clip's newest version. Reads need
+the `story:read` scope, and reading a clip or its versions also needs
+`library:read`; creating and attaching need `story:edit`. Story has to be
+enabled for your organization, and test keys can't use it.
 
 ```python
 for clip in zerogen.clips.list(project.id):
@@ -411,6 +411,20 @@ zerogen.clips.attach_version(clip.id, {"assetId": upload.input_asset_id})
 
 Attaching an asset doesn't pick it to play anywhere. An asset already among
 the clip's versions returns that version.
+
+`clips.create` makes a clip whose version 1 holds a ready image or video from
+the same project, both at once, so a refused file makes no clip. The call's
+retries reuse its `Idempotency-Key`; pass your own `idempotency_key` and a
+retry after a crash answers the same clip and version instead of making a
+second clip.
+
+```python
+created = zerogen.clips.create(
+    {"projectId": project.id, "name": "SH010 Market, dawn", "assetId": asset.id},
+    idempotency_key=f"sh010-{asset.id}",
+)
+print(created.id, created.version.id, created.version.number)
+```
 
 `clips.update` renames a clip or rewrites its description, keeping its versions
 and their files. `clips.comments` lists the comments written from a clip across
