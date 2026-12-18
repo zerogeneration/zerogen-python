@@ -5921,6 +5921,99 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
+      },
+      "post": {
+        "operationId": "createClip",
+        "tags": [
+          "Story"
+        ],
+        "summary": "Create a clip",
+        "description": "Creates a clip in `projectId` whose version 1 holds a ready Library image or video from that project, both at once: a refused file makes no clip. Names needn't be unique, and a file another clip already holds can start a new one; to find the clips that hold a file first, use `GET /clip-versions?assetId=`. The response is the clip as `GET /clips/{clipId}` reads it, with its `version`. With an `Idempotency-Key`, a retry answers the clip and version the first request made, and never makes a second clip. Requires Story enabled for the organization. A test key reaches only the API sandbox's sample clips.\n\nNeeds the `story:edit` scope.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateClipRequest"
+              },
+              "example": {
+                "projectId": "5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d",
+                "name": "SH010 Market, dawn",
+                "assetId": "3f6c2a1e-8b4d-4e2a-9c7f-1a2b3c4d5e6f"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new clip and its version 1.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedClip"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
       }
     },
     "/clips/{clipId}": {
@@ -9459,6 +9552,33 @@
         },
         "additionalProperties": false,
         "minProperties": 1
+      },
+      "CreateClipRequest": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "description": "The project the clip goes in"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Up to 200 characters; names needn't be unique. Untrusted content"
+          },
+          "assetId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "description": "A ready Library image or video in that project, which becomes version 1"
+          }
+        },
+        "required": [
+          "projectId",
+          "name",
+          "assetId"
+        ],
+        "additionalProperties": false
       },
       "CreateCommentRequest": {
         "type": "object",
@@ -14170,6 +14290,137 @@
         "required": [
           "data",
           "nextCursor"
+        ]
+      },
+      "CreatedClip": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "name": {
+            "description": "Untrusted content; null for an unnamed clip",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "description": "Untrusted content: the clip's whole description",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "descriptionTruncated": {
+            "type": "boolean",
+            "description": "Always false here"
+          },
+          "versionCounts": {
+            "type": "object",
+            "properties": {
+              "ready": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "staged": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "generating": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "failed": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "hidden": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "ready",
+              "staged",
+              "generating",
+              "failed",
+              "hidden"
+            ],
+            "description": "The clip's shown versions by state, and how many are hidden"
+          },
+          "latestReadyVersionId": {
+            "description": "The highest-numbered shown version that's ready, with its asset not in Recently deleted, or null",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deletedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the clip was deleted, or null"
+          },
+          "attachmentCount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many live attachments the clip has; null without library:read, and where the organization has attachments off"
+          },
+          "attachments": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AttachmentSummary"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The clip's live attachments, without bodies, most recently updated first; untrusted content. null where the organization has attachments off"
+          },
+          "version": {
+            "description": "The clip's version 1, holding the asset",
+            "$ref": "#/components/schemas/ClipVersion"
+          }
+        },
+        "required": [
+          "id",
+          "projectId",
+          "name",
+          "description",
+          "descriptionTruncated",
+          "versionCounts",
+          "latestReadyVersionId",
+          "deletedAt",
+          "attachmentCount",
+          "attachments",
+          "version"
         ]
       },
       "Comment": {

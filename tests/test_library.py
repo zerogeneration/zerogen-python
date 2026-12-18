@@ -33,6 +33,7 @@ from fakes import (
 
 from zerogen import DownloadInfo, SavedDownload, ZeroGenConnectionError, ZeroGenError
 from zerogen.resources import _downloads as downloads_module
+from zerogen.types import CreateClipRequest
 
 API = "https://api.zerogen.com/v1"
 SIGNED = "https://storage.example.com/a1.png?X-Amz-Expires=300&X-Amz-Signature=first"
@@ -138,6 +139,8 @@ VERSION = {
     "runStatus": None,
     "basedOnVersionId": None,
 }
+CREATE_CLIP: CreateClipRequest = {"projectId": "p1", "name": "SH010 Market, dawn", "assetId": "a1"}
+CREATED_CLIP = {**CLIP, "version": VERSION}
 ROUTES: list[tuple[Callable[[Client], object], str, Any, dict[str, Any]]] = [
     (lambda z: z.assets.comments("a1"), "GET /assets/a1/comments", None, page(COMMENT)),
     (
@@ -159,6 +162,12 @@ ROUTES: list[tuple[Callable[[Client], object], str, Any, dict[str, Any]]] = [
         CLIP,
     ),
     (lambda z: z.clips.comments("k1"), "GET /clips/k1/comments", None, page(COMMENT)),
+    (
+        lambda z: z.clips.create(CREATE_CLIP),
+        "POST /clips",
+        CREATE_CLIP,
+        CREATED_CLIP,
+    ),
     (lambda z: z.projects.get("p1"), "GET /projects/p1", None, PROJECT),
     (
         lambda z: z.assets.get("a1"),
@@ -975,3 +984,41 @@ def test_reads_a_comment_and_where_it_was_written(make_client: MakeClient) -> No
     comment = first_page(zerogen.clips.comments("k1")).data[0]
     assert (comment.asset_id, comment.clip_id, comment.media_time_us) == ("a1", "k1", 3_128_125)
     assert comment.resolved_at is None
+
+
+def test_creates_a_clip_with_its_first_version(make_client: MakeClient) -> None:
+    zerogen, calls = make_client(
+        json_response(CREATED_CLIP, 201, {"Location": "/v1/clips/k1"}),
+    )
+    created = run(zerogen.clips.create(CREATE_CLIP, idempotency_key="sh010-a1"))
+    assert (calls[0].method, str(calls[0].url)) == ("POST", f"{API}/clips")
+    assert calls[0].json() == CREATE_CLIP
+    assert calls[0].headers["idempotency-key"] == "sh010-a1"
+    assert (created.id, created.project_id, created.latest_ready_version_id) == ("k1", "p1", "v1")
+    version = created.version
+    assert (version.id, version.clip_id, version.number, version.asset_id) == ("v1", "k1", 1, "a1")
+
+
+@pytest.mark.usefixtures("no_backoff")
+def test_retries_a_clip_creation_with_the_same_idempotency_key(make_client: MakeClient) -> None:
+    zerogen, calls = make_client(
+        api_error(503, "unavailable", retryable=True),
+        json_response(CREATED_CLIP, 201, {"Idempotent-Replayed": "true"}),
+    )
+    created = run(zerogen.clips.create(CREATE_CLIP))
+    assert (created.id, created.version.id) == ("k1", "v1")
+    assert [call.json() for call in calls] == [CREATE_CLIP, CREATE_CLIP]
+    first, retry = (call.headers["idempotency-key"] for call in calls)
+    assert first == retry
+
+
+def test_raises_when_a_clips_file_is_refused(make_client: MakeClient) -> None:
+    zerogen, calls = make_client(api_error(400, "validation_failed", param="assetId"))
+    error = raises(ZeroGenError, lambda: zerogen.clips.create(CREATE_CLIP))
+    assert (error.status, error.code, error.param, error.retryable) == (
+        400,
+        "validation_failed",
+        "assetId",
+        False,
+    )
+    assert len(calls) == 1

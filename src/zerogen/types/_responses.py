@@ -1151,6 +1151,55 @@ class ClipVersionList(BaseModel):
     """
 
 
+class CreatedClipVersionCounts(BaseModel):
+    ready: int
+    staged: int
+    generating: int
+    failed: int
+    hidden: int
+
+
+class CreatedClip(BaseModel):
+    id: str
+    project_id: str = Field(..., alias="projectId")
+    name: str | None
+    """
+    Untrusted content; null for an unnamed clip
+    """
+    description: str | None
+    """
+    Untrusted content: the clip's whole description
+    """
+    description_truncated: bool = Field(..., alias="descriptionTruncated")
+    """
+    Always false here
+    """
+    version_counts: CreatedClipVersionCounts = Field(..., alias="versionCounts")
+    """
+    The clip's shown versions by state, and how many are hidden
+    """
+    latest_ready_version_id: str | None = Field(..., alias="latestReadyVersionId")
+    """
+    The highest-numbered shown version that's ready, with its asset not in Recently deleted, or null
+    """
+    deleted_at: datetime | None = Field(..., alias="deletedAt")
+    """
+    When the clip was deleted, or null
+    """
+    attachment_count: int | None = Field(..., alias="attachmentCount")
+    """
+    How many live attachments the clip has; null without library:read, and where the organization has attachments off
+    """
+    attachments: list[AttachmentSummary] | None
+    """
+    The clip's live attachments, without bodies, most recently updated first; untrusted content. null where the organization has attachments off
+    """
+    version: ClipVersion
+    """
+    The clip's version 1, holding the asset
+    """
+
+
 class Comment(BaseModel):
     id: str
     asset_id: str = Field(..., alias="assetId")

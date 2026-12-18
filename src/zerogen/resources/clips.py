@@ -16,6 +16,8 @@ from ..types import (
     ClipVersionList,
     Comment,
     CommentList,
+    CreateClipRequest,
+    CreatedClip,
     UpdateClipRequest,
 )
 
@@ -66,6 +68,19 @@ class Clips:
         the `story:read` and `library:read` scopes."""
         return self._client._request(
             ClipDetail.model_validate, "GET", _path(clip_id), options=options
+        )
+
+    def create(
+        self, body: CreateClipRequest, /, **options: Unpack[PostRequestOptions]
+    ) -> CreatedClip:
+        """Creates a clip in `projectId` whose version 1 holds a ready Library image or video
+        from that project, both at once: a refused file makes no clip. Names needn't be unique,
+        and a file another clip already holds can start a new one. Returns the clip as `get`
+        reads it, with its `version`. The call's retries reuse its `Idempotency-Key`, so they
+        make one clip; send your own `idempotency_key` to make a later retry answer the same
+        clip and version. Needs the `story:edit` scope."""
+        return self._client._request(
+            CreatedClip.model_validate, "POST", "/clips", body=body, options=options
         )
 
     def update(
@@ -204,6 +219,19 @@ class AsyncClips:
         the `story:read` and `library:read` scopes."""
         return await self._client._request(
             ClipDetail.model_validate, "GET", _path(clip_id), options=options
+        )
+
+    async def create(
+        self, body: CreateClipRequest, /, **options: Unpack[PostRequestOptions]
+    ) -> CreatedClip:
+        """Creates a clip in `projectId` whose version 1 holds a ready Library image or video
+        from that project, both at once: a refused file makes no clip. Names needn't be unique,
+        and a file another clip already holds can start a new one. Returns the clip as `get`
+        reads it, with its `version`. The call's retries reuse its `Idempotency-Key`, so they
+        make one clip; send your own `idempotency_key` to make a later retry answer the same
+        clip and version. Needs the `story:edit` scope."""
+        return await self._client._request(
+            CreatedClip.model_validate, "POST", "/clips", body=body, options=options
         )
 
     async def update(
