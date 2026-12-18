@@ -266,6 +266,24 @@ class ZeroGen(_BaseClient):
         wait: int | None = None,
         options: RequestOptions,
     ) -> Result:
+        result, _ = self._request_with_response(
+            cast_to, method, path, query=query, body=body, wait=wait, options=options
+        )
+        return result
+
+    def _request_with_response(
+        self,
+        cast_to: Callable[[Any], Result] | ByStatus[Result],
+        method: Method,
+        path: str,
+        *,
+        query: Query | None = None,
+        body: object | None = None,
+        wait: int | None = None,
+        options: RequestOptions,
+    ) -> tuple[Result, httpx.Response]:
+        """Sends a request as `_request` does, and returns the response too, already read, for
+        its status and headers."""
         prepared = self._prepare(method, path, query, body, wait, options)
         token = self._api_key or self._signed_in().token(self._http)
         stale: str | None = None
@@ -292,8 +310,8 @@ class ZeroGen(_BaseClient):
                 continue
             if isinstance(cast_to, ByStatus):
                 by_status = cast("ByStatus[Result]", cast_to)
-                return by_status.parse(response.status_code, response.json())
-            return cast_to(response.json())
+                return by_status.parse(response.status_code, response.json()), response
+            return cast_to(response.json()), response
 
     def _list(
         self,
@@ -325,9 +343,9 @@ class ZeroGen(_BaseClient):
         max_retries: int,
         stream: bool = False,
     ) -> httpx.Response:
-        """Sends a request to a signed storage URL with only `headers`: never the API key, the
-        client's headers, or the `http_client`'s headers, cookies or auth. A `timeout` of None
-        sends without one."""
+        """Sends a request to a signed storage URL with only `headers`: never the API key, a
+        sign-in's token, the client's headers, or the `http_client`'s headers, cookies or auth.
+        A `timeout` of None sends without one."""
         token = _sending_to_storage.set(True)
         try:
             return self._send(
@@ -489,6 +507,24 @@ class AsyncZeroGen(_BaseClient):
         wait: int | None = None,
         options: RequestOptions,
     ) -> Result:
+        result, _ = await self._request_with_response(
+            cast_to, method, path, query=query, body=body, wait=wait, options=options
+        )
+        return result
+
+    async def _request_with_response(
+        self,
+        cast_to: Callable[[Any], Result] | ByStatus[Result],
+        method: Method,
+        path: str,
+        *,
+        query: Query | None = None,
+        body: object | None = None,
+        wait: int | None = None,
+        options: RequestOptions,
+    ) -> tuple[Result, httpx.Response]:
+        """Sends a request as `_request` does, and returns the response too, already read, for
+        its status and headers."""
         prepared = self._prepare(method, path, query, body, wait, options)
         token = self._api_key or await self._signed_in().token_async(self._http)
         stale: str | None = None
@@ -515,8 +551,8 @@ class AsyncZeroGen(_BaseClient):
                 continue
             if isinstance(cast_to, ByStatus):
                 by_status = cast("ByStatus[Result]", cast_to)
-                return by_status.parse(response.status_code, response.json())
-            return cast_to(response.json())
+                return by_status.parse(response.status_code, response.json()), response
+            return cast_to(response.json()), response
 
     def _list(
         self,
@@ -548,9 +584,9 @@ class AsyncZeroGen(_BaseClient):
         max_retries: int,
         stream: bool = False,
     ) -> httpx.Response:
-        """Sends a request to a signed storage URL with only `headers`: never the API key, the
-        client's headers, or the `http_client`'s headers, cookies or auth. A `timeout` of None
-        sends without one."""
+        """Sends a request to a signed storage URL with only `headers`: never the API key, a
+        sign-in's token, the client's headers, or the `http_client`'s headers, cookies or auth.
+        A `timeout` of None sends without one."""
         token = _sending_to_storage.set(True)
         try:
             return await self._send(
