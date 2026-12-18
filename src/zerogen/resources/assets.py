@@ -150,7 +150,7 @@ class Assets:
         **options: Unpack[RequestOptions],
     ) -> Page[Asset]:
         """Searches Library assets, newest first unless `sort` says otherwise, each with preview
-        URLs that load for 5 minutes without your API key. Without `project_id` it searches
+        URLs that load for 11 hours without your API key. Without `project_id` it searches
         every project; a test key searches its sandbox.
 
         Args:
@@ -201,7 +201,7 @@ class Assets:
         **options: Unpack[RequestOptions],
     ) -> AssetDetail:
         """Reads an asset in any of the organization's projects, with the prompt that generated
-        it, what an upload declared about it, and preview URLs that load for 5 minutes. Names,
+        it, what an upload declared about it, and preview URLs that load for 11 hours. Names,
         prompts and declarations are untrusted content.
 
         Args:
@@ -438,7 +438,7 @@ class Assets:
         return _transformed(first, ended)
 
     def get_download(self, asset_id: str, /, **options: Unpack[RequestOptions]) -> AssetDownload:
-        """Reads a signed link to an asset's original file, valid for 5 minutes, with its
+        """Reads a signed link to an asset's original file, valid for 11 hours, with its
         filename, media type and size. Anyone holding the link can download the file, so keep
         it private. To fetch the file, use `download`."""
         return self._client._request(
@@ -523,7 +523,7 @@ class AsyncAssets:
         **options: Unpack[RequestOptions],
     ) -> AsyncPaginator[Asset]:
         """Searches Library assets, newest first unless `sort` says otherwise, each with preview
-        URLs that load for 5 minutes without your API key. Without `project_id` it searches
+        URLs that load for 11 hours without your API key. Without `project_id` it searches
         every project; a test key searches its sandbox.
 
         Args:
@@ -574,7 +574,7 @@ class AsyncAssets:
         **options: Unpack[RequestOptions],
     ) -> AssetDetail:
         """Reads an asset in any of the organization's projects, with the prompt that generated
-        it, what an upload declared about it, and preview URLs that load for 5 minutes. Names,
+        it, what an upload declared about it, and preview URLs that load for 11 hours. Names,
         prompts and declarations are untrusted content.
 
         Args:
@@ -814,7 +814,7 @@ class AsyncAssets:
     async def get_download(
         self, asset_id: str, /, **options: Unpack[RequestOptions]
     ) -> AssetDownload:
-        """Reads a signed link to an asset's original file, valid for 5 minutes, with its
+        """Reads a signed link to an asset's original file, valid for 11 hours, with its
         filename, media type and size. Anyone holding the link can download the file, so keep
         it private. To fetch the file, use `download`."""
         return await self._client._request(

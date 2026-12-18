@@ -526,8 +526,8 @@ Each call reads a new signed link and sends it to storage without your API key.
 When storage refuses a link as expired, it reads a new one and tries once more.
 An error from storage quotes only its code and message, never the rest of its
 response, which can echo the link. To hand the link to something else, read it
-with `assets.get_download` or `runs.get_output_download`: it's valid for 5
-minutes, and anyone holding it can download the file, so keep it private.
+with `assets.get_download` or `runs.get_output_download`: it's valid for 11
+hours, and anyone holding it can download the file, so keep it private.
 
 ## Previews
 
@@ -554,8 +554,8 @@ the images are made, which can take up to about 15 minutes after a run, and for
 assets with none, such as audio.
 
 The URLs are signed storage URLs, so load them without your API key: a browser
-can load one as an `<img>` element's `src`. They work until `expires_at`, 5
-minutes later, and anyone holding them can load the previews until then, so
+can load one as an `<img>` element's `src`. They work until `expires_at`, 11
+hours later, and anyone holding them can load the previews until then, so
 keep them out of logs. After `expires_at`, read the page again for new ones:
 one `assets.search` call refreshes every tile on it, where `assets.get` would
 take a request for each. For a single asset or a run, read it again.
