@@ -259,7 +259,7 @@ class Runs:
     ) -> AssetDownload:
         """Reads a signed link to a succeeded output's original file, by the run's ID and the
         output's `asset.id`, with its filename, media type and size. Needs only `runs:read`.
-        The link is valid for 5 minutes, and anyone holding it can download the file, so keep
+        The link is valid for 11 hours, and anyone holding it can download the file, so keep
         it private. To fetch the file, use `download_output`."""
         return self._client._request(
             AssetDownload.model_validate,
@@ -474,7 +474,7 @@ class AsyncRuns:
     ) -> AssetDownload:
         """Reads a signed link to a succeeded output's original file, by the run's ID and the
         output's `asset.id`, with its filename, media type and size. Needs only `runs:read`.
-        The link is valid for 5 minutes, and anyone holding it can download the file, so keep
+        The link is valid for 11 hours, and anyone holding it can download the file, so keep
         it private. To fetch the file, use `download_output`."""
         return await self._client._request(
             AssetDownload.model_validate,

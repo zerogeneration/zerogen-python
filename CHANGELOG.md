@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.8.0
+
+This release follows the API as of December 18. Two changes can break code
+written for 0.7.0: `clips.lookup_versions` returns a page, and a finished
+upload's `status` is `completed`.
+
+- `clips.create` makes a Story clip whose version 1 holds a ready Library
+  image or video from the same project. Its retries reuse one
+  `Idempotency-Key`, so they never make a second clip.
+- `clips.lookup_versions` also finds the versions that hold up to 100 assets,
+  with `asset_id`, `project_id`, `limit` and `cursor`. It now returns a
+  `Page[ClipVersion]` (`AsyncPaginator[ClipVersion]` on `AsyncZeroGen`) for
+  version IDs too: `data` and `next_cursor` read as before, and iterating it
+  follows `next_cursor`, but pydantic methods such as `model_dump` are gone.
+  Versions carry `clip_name`.
+- `clips.update` sets a clip's work `status`.
+- Skills: `skills.create`, `edit`, `get_files`, `publish`, `archive` and
+  `restore`. A write returns a `SkillWrite`: the saved `skill`, or with
+  `status` 202 the `review` an admin approves. `SkillDetail` carries `files`.
+- `uploads.upload` returns `status == "completed"`, the API's new name for a
+  finished upload. It returns a `CompletedUpload`; `ReadyUpload` stays as a
+  deprecated alias.
+- `models.list` takes the `music` and `soundEffect` capabilities, and models
+  carry the `text-to-music` and `text-to-sound-effect` operations.
+- A test key reaches the API sandbox's sample Story.
+- Signed download and preview URLs work for 11 hours instead of 5 minutes.
+
 ## 0.7.0
 
 - Comments: `assets.comments`, `assets.add_comment` and
