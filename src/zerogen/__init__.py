@@ -21,6 +21,7 @@ from .resources._downloads import Download, DownloadDestination, DownloadInfo, S
 from .resources.assets import AudioRecipe, FrameRecipe, ImageRecipe, TransformRecipe, VideoRecipe
 from .resources.luts import Lut
 from .resources.runs import RunStatus, has_ended
+from .resources.skills import SkillWrite
 from .resources.uploads import ReadyUpload, UploadSource
 
 __all__ = [
@@ -45,6 +46,7 @@ __all__ = [
     "RequestOptions",
     "RunStatus",
     "SavedDownload",
+    "SkillWrite",
     "TokenStore",
     "TransformRecipe",
     "UploadSource",

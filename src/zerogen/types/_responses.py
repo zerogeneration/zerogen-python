@@ -96,7 +96,7 @@ class Balance(BaseModel):
 class Model(BaseModel):
     id: str
     name: str
-    capability: Literal["image", "video", "speech"] | str
+    capability: Literal["image", "video", "speech", "music", "soundEffect"] | str
     operation: (
         Literal[
             "generate",
@@ -126,6 +126,8 @@ class Model(BaseModel):
             "video-compositing",
             "reference-video-to-video",
             "text-to-speech",
+            "text-to-music",
+            "text-to-sound-effect",
         ]
         | str
     )
@@ -147,7 +149,7 @@ class ModelList(BaseModel):
 class ModelDetail(BaseModel):
     id: str
     name: str
-    capability: Literal["image", "video", "speech"] | str
+    capability: Literal["image", "video", "speech", "music", "soundEffect"] | str
     operation: (
         Literal[
             "generate",
@@ -177,6 +179,8 @@ class ModelDetail(BaseModel):
             "video-compositing",
             "reference-video-to-video",
             "text-to-speech",
+            "text-to-music",
+            "text-to-sound-effect",
         ]
         | str
     )
@@ -857,6 +861,17 @@ class SkillList(BaseModel):
     """
 
 
+class SkillDetailFile(BaseModel):
+    path: str
+    """
+    Untrusted content
+    """
+    size_bytes: int = Field(..., alias="sizeBytes")
+    """
+    The file's size in UTF-8 bytes
+    """
+
+
 class SkillDetail(BaseModel):
     id: str
     version: int
@@ -872,6 +887,127 @@ class SkillDetail(BaseModel):
     """
     The skill's instructions; untrusted content
     """
+    files: list[SkillDetailFile]
+    """
+    This version's reference files, by path
+    """
+
+
+class SkillFileTextsFile(BaseModel):
+    path: str
+    """
+    Untrusted content
+    """
+    size_bytes: int = Field(..., alias="sizeBytes")
+    """
+    The file's size in UTF-8 bytes
+    """
+    body: str
+    """
+    The file's text; untrusted content
+    """
+
+
+class SkillFileTexts(BaseModel):
+    id: str
+    """
+    The skill's ID
+    """
+    version: int
+    files: list[SkillFileTextsFile]
+    """
+    The files asked for, in that order
+    """
+
+
+class SavedSkillFile(BaseModel):
+    path: str
+    """
+    Untrusted content
+    """
+    size_bytes: int = Field(..., alias="sizeBytes")
+    """
+    The file's size in UTF-8 bytes
+    """
+
+
+class SavedSkill(BaseModel):
+    id: str
+    version: int
+    name: str
+    """
+    Untrusted content
+    """
+    description: str
+    """
+    Untrusted content
+    """
+    body: str
+    """
+    The skill's instructions; untrusted content
+    """
+    files: list[SavedSkillFile]
+    """
+    This version's reference files, by path
+    """
+    scope: Literal["private", "project", "organization"] | str
+    """
+    private is yours alone; project and organization are shared
+    """
+    project_id: str | None = Field(..., alias="projectId")
+    """
+    The project, for scope project
+    """
+    external_key: str | None = Field(..., alias="externalKey")
+    """
+    Your own key for the skill, when it has one
+    """
+
+
+class SkillReviewRequestFile(BaseModel):
+    path: str
+    """
+    Untrusted content
+    """
+    size_bytes: int = Field(..., alias="sizeBytes")
+    """
+    The file's size in UTF-8 bytes
+    """
+
+
+class SkillReviewRequest(BaseModel):
+    id: str
+    status: Literal["pending", "approved", "declined"] | str
+    operation: Literal["create", "edit", "publish", "restore"] | str
+    scope: Literal["project", "organization"] | str
+    project_id: str | None = Field(..., alias="projectId")
+    skill_id: str = Field(..., alias="skillId")
+    """
+    The skill the write is for; a new skill can't be read until an admin approves it
+    """
+    name: str
+    """
+    Untrusted content
+    """
+    description: str
+    """
+    Untrusted content
+    """
+    body: str
+    """
+    The instructions submitted; untrusted content
+    """
+    files: list[SkillReviewRequestFile]
+    """
+    This version's reference files, by path
+    """
+    external_key: str | None = Field(..., alias="externalKey")
+    created_at: datetime = Field(..., alias="createdAt")
+
+
+class SkillArchive(BaseModel):
+    id: str
+    archived_at: datetime = Field(..., alias="archivedAt")
 
 
 class AttachmentParent(BaseModel):
@@ -1090,6 +1226,10 @@ class ClipVersion(BaseModel):
     clip_id: str = Field(..., alias="clipId")
     """
     The clip the version is in
+    """
+    clip_name: str | None = Field(..., alias="clipName")
+    """
+    That clip's name. Untrusted content; null for an unnamed clip
     """
     number: int
     """

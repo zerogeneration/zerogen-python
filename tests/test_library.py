@@ -33,7 +33,13 @@ from fakes import (
 
 from zerogen import DownloadInfo, SavedDownload, ZeroGenConnectionError, ZeroGenError
 from zerogen.resources import _downloads as downloads_module
-from zerogen.types import CreateClipRequest
+from zerogen.types import (
+    CreateClipRequest,
+    CreateSkillRequest,
+    EditSkillRequest,
+    PublishSkillRequest,
+    RestoreSkillRequest,
+)
 
 API = "https://api.zerogen.com/v1"
 SIGNED = "https://storage.example.com/a1.png?X-Amz-Expires=300&X-Amz-Signature=first"
@@ -126,6 +132,7 @@ CLIP: dict[str, Any] = {
 VERSION = {
     "id": "v1",
     "clipId": "k1",
+    "clipName": "SH010 Market, dawn",
     "number": 1,
     "state": "ready",
     "hidden": False,
@@ -138,6 +145,39 @@ VERSION = {
     "runId": None,
     "runStatus": None,
     "basedOnVersionId": None,
+}
+SKILL_FILE = {"path": "references/style.md", "sizeBytes": 12}
+SKILL_DETAIL = {
+    "id": "s1",
+    "version": 2,
+    "name": "Storyboards",
+    "description": "Boards",
+    "body": "Draw",
+    "files": [SKILL_FILE],
+}
+SAVED_SKILL = {**SKILL_DETAIL, "scope": "project", "projectId": "p1", "externalKey": "boards"}
+SKILL_REVIEW = {
+    "id": "r1",
+    "status": "pending",
+    "operation": "create",
+    "scope": "project",
+    "projectId": "p1",
+    "skillId": "s2",
+    "name": "Storyboards",
+    "description": "Boards",
+    "body": "Draw",
+    "files": [SKILL_FILE],
+    "externalKey": "boards",
+    "createdAt": "2026-12-18T00:00:00.000Z",
+}
+CREATE_SKILL: CreateSkillRequest = {
+    "scope": "project",
+    "projectId": "p1",
+    "name": "Storyboards",
+    "description": "Boards",
+    "body": "Draw",
+    "files": [{"path": "references/style.md", "body": "Thick lines."}],
+    "externalKey": "boards",
 }
 CREATE_CLIP: CreateClipRequest = {"projectId": "p1", "name": "SH010 Market, dawn", "assetId": "a1"}
 CREATED_CLIP = {**CLIP, "version": VERSION}
@@ -162,6 +202,18 @@ ROUTES: list[tuple[Callable[[Client], object], str, Any, dict[str, Any]]] = [
         CLIP,
     ),
     (lambda z: z.clips.comments("k1"), "GET /clips/k1/comments", None, page(COMMENT)),
+    (
+        lambda z: z.clips.update("k1", {"status": "on_hold"}),
+        "PATCH /clips/k1",
+        {"status": "on_hold"},
+        CLIP,
+    ),
+    (
+        lambda z: z.clips.lookup_versions(asset_id="a1", project_id="p1", limit=10),
+        "GET /clip-versions?assetId=a1&projectId=p1&limit=10",
+        None,
+        page(VERSION),
+    ),
     (
         lambda z: z.clips.create(CREATE_CLIP),
         "POST /clips",
@@ -280,7 +332,43 @@ ROUTES: list[tuple[Callable[[Client], object], str, Any, dict[str, Any]]] = [
         lambda z: z.skills.get("s1", project_id="p1"),
         "GET /skills/s1?projectId=p1",
         None,
-        {"id": "s1", "version": 2, "name": "Storyboards", "description": "Boards", "body": "Draw"},
+        SKILL_DETAIL,
+    ),
+    (lambda z: z.skills.create(CREATE_SKILL), "POST /skills", CREATE_SKILL, SAVED_SKILL),
+    (
+        lambda z: z.skills.edit(
+            "s1",
+            {"expectedVersion": 2, "fileChanges": [{"path": "references/old.md", "body": None}]},
+        ),
+        "PATCH /skills/s1",
+        {"expectedVersion": 2, "fileChanges": [{"path": "references/old.md", "body": None}]},
+        SAVED_SKILL,
+    ),
+    (
+        lambda z: z.skills.get_files(
+            "s1", version=2, path=["references/style.md", "notes.md"], project_id="p1"
+        ),
+        "GET /skills/s1/files?version=2&path=references%2Fstyle.md&path=notes.md&projectId=p1",
+        None,
+        {"id": "s1", "version": 2, "files": [{**SKILL_FILE, "body": "Thick lines."}]},
+    ),
+    (
+        lambda z: z.skills.publish("s1", {"expectedVersion": 2, "scope": "organization"}),
+        "POST /skills/s1/publish",
+        {"expectedVersion": 2, "scope": "organization"},
+        SAVED_SKILL,
+    ),
+    (
+        lambda z: z.skills.archive("s1", {"expectedVersion": 2}),
+        "POST /skills/s1/archive",
+        {"expectedVersion": 2},
+        {"id": "s1", "archivedAt": "2026-12-18T00:00:00.000Z"},
+    ),
+    (
+        lambda z: z.skills.restore("s1", {"expectedVersion": 3, "version": 1}),
+        "POST /skills/s1/restore",
+        {"expectedVersion": 3, "version": 1},
+        SAVED_SKILL,
     ),
     (lambda z: z.attachments.get("t1"), "GET /attachments/t1", None, ATTACHMENT_DETAIL),
     (
@@ -970,12 +1058,13 @@ def test_keeps_the_signature_out_of_httpxs_request_log(
 
 def test_looks_up_versions_by_id_with_each_files_sha256(make_client: MakeClient) -> None:
     zerogen, calls = make_client(json_response(page(VERSION)), json_response(page(VERSION)))
-    found = run(zerogen.clips.lookup_versions(["v1", "v2"]))
+    found = first_page(zerogen.clips.lookup_versions(["v1", "v2"]))
     assert str(calls[0].url) == f"{API}/clip-versions?versionId=v1&versionId=v2"
     assert [(v.id, v.clip_id, v.sha256, v.size_bytes) for v in found.data] == [
         ("v1", "k1", VERSION["sha256"], 5)
     ]
-    run(zerogen.clips.lookup_versions("v1"))
+    assert not found.has_next_page()
+    first_page(zerogen.clips.lookup_versions("v1"))
     assert str(calls[1].url) == f"{API}/clip-versions?versionId=v1"
 
 
@@ -1022,3 +1111,120 @@ def test_raises_when_a_clips_file_is_refused(make_client: MakeClient) -> None:
         False,
     )
     assert len(calls) == 1
+
+
+def test_looks_up_the_versions_that_hold_assets_page_by_page(make_client: MakeClient) -> None:
+    zerogen, calls = make_client(
+        json_response(page(VERSION, next_cursor="c1")),
+        json_response(page({**VERSION, "id": "v2", "assetId": "a2", "clipName": None})),
+    )
+    found = collect(zerogen.clips.lookup_versions(asset_id=["a1", "a2"], project_id="p1", limit=1))
+    assert [(v.id, v.asset_id, v.clip_id, v.clip_name) for v in found] == [
+        ("v1", "a1", "k1", "SH010 Market, dawn"),
+        ("v2", "a2", "k1", None),
+    ]
+    query = "assetId=a1&assetId=a2&projectId=p1&limit=1"
+    assert [call.url for call in calls] == [
+        f"{API}/clip-versions?{query}",
+        f"{API}/clip-versions?{query}&cursor=c1",
+    ]
+
+
+def test_tells_a_saved_skill_from_the_review_request_an_admin_approves(
+    make_client: MakeClient,
+) -> None:
+    review = {**SKILL_REVIEW, "skillId": "s1"}
+    zerogen, calls = make_client(
+        json_response(SAVED_SKILL, 201, {"Location": "/v1/skills/s1"}),
+        json_response({**SAVED_SKILL, "version": 3}),
+        json_response(SKILL_REVIEW, 202),
+        json_response({**SAVED_SKILL, "version": 3}),
+        json_response({**review, "operation": "edit"}, 202),
+        json_response({**SAVED_SKILL, "id": "s3", "version": 1}, 201),
+        json_response({**review, "operation": "publish"}, 202),
+        json_response({**SAVED_SKILL, "version": 4}),
+        json_response({**review, "operation": "restore"}, 202),
+    )
+    created = run(zerogen.skills.create(CREATE_SKILL, idempotency_key="boards"))
+    assert (created.status, created.review) == (201, None)
+    assert created.skill is not None
+    assert (created.skill.id, created.skill.external_key) == ("s1", "boards")
+    assert created.skill.files[0].size_bytes == 12
+    updated = run(zerogen.skills.create(CREATE_SKILL))
+    assert (updated.status, updated.skill and updated.skill.version) == (200, 3)
+    pending = run(zerogen.skills.create(CREATE_SKILL))
+    assert (pending.status, pending.skill) == (202, None)
+    assert pending.review is not None
+    assert (pending.review.status, pending.review.operation) == ("pending", "create")
+    assert pending.review.skill_id == "s2"
+    edit: EditSkillRequest = {"expectedVersion": 2, "body": "Draw boldly"}
+    restore: RestoreSkillRequest = {"expectedVersion": 3, "version": 1}
+    publish: PublishSkillRequest = {"expectedVersion": 2, "scope": "organization"}
+    writes = [
+        run(zerogen.skills.edit("s1", edit)),
+        run(zerogen.skills.edit("s1", edit)),
+        run(zerogen.skills.publish("s1", publish)),
+        run(zerogen.skills.publish("s1", publish)),
+        run(zerogen.skills.restore("s1", restore)),
+        run(zerogen.skills.restore("s1", restore)),
+    ]
+    assert [write.status for write in writes] == [200, 202, 201, 202, 200, 202]
+    assert [w.review.operation for w in writes if w.review is not None] == [
+        "edit",
+        "publish",
+        "restore",
+    ]
+    assert [w.skill.id for w in writes if w.skill is not None] == ["s1", "s3", "s1"]
+    assert calls[0].headers["idempotency-key"] == "boards"
+    assert all(call.headers["idempotency-key"] for call in calls)
+
+
+@pytest.mark.usefixtures("no_backoff")
+def test_retries_a_skill_write_with_the_same_idempotency_key(make_client: MakeClient) -> None:
+    zerogen, calls = make_client(
+        api_error(503, "unavailable", retryable=True),
+        json_response(SAVED_SKILL, 201, {"Idempotent-Replayed": "true"}),
+        api_error(503, "unavailable", retryable=True),
+        json_response({"id": "s1", "archivedAt": "2026-12-18T00:00:00.000Z"}),
+    )
+    created = run(zerogen.skills.create(CREATE_SKILL))
+    assert created.skill is not None
+    archived = run(zerogen.skills.archive("s1", {"expectedVersion": 2}))
+    assert archived.archived_at == datetime(2026, 12, 18, tzinfo=timezone.utc)
+    keys = [call.headers["idempotency-key"] for call in calls]
+    assert keys[0] == keys[1] != keys[2] == keys[3]
+    assert [call.json() for call in calls[:2]] == [CREATE_SKILL, CREATE_SKILL]
+
+
+def test_raises_a_skill_version_conflict_with_the_current_version(
+    make_client: MakeClient,
+) -> None:
+    zerogen, calls = make_client(
+        api_error(409, "version_conflict", details={"currentVersion": 3}),
+    )
+    error = raises(
+        ZeroGenError,
+        lambda: zerogen.skills.edit("s1", {"expectedVersion": 2, "name": "Boards"}),
+    )
+    assert (error.status, error.code, error.details) == (
+        409,
+        "version_conflict",
+        {"currentVersion": 3},
+    )
+    assert len(calls) == 1
+
+
+def test_reads_a_skills_files_at_the_version_read(make_client: MakeClient) -> None:
+    zerogen, calls = make_client(
+        json_response(SKILL_DETAIL),
+        json_response(
+            {"id": "s1", "version": 2, "files": [{**SKILL_FILE, "body": "Thick lines."}]}
+        ),
+    )
+    skill = run(zerogen.skills.get("s1"))
+    paths = [file.path for file in skill.files]
+    texts = run(zerogen.skills.get_files("s1", version=skill.version, path=paths[0]))
+    assert str(calls[1].url) == f"{API}/skills/s1/files?version=2&path=references%2Fstyle.md"
+    assert [(f.path, f.size_bytes, f.body) for f in texts.files] == [
+        ("references/style.md", 12, "Thick lines.")
+    ]

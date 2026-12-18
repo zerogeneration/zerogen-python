@@ -2,8 +2,8 @@
 
 Each method runs with placeholder arguments on a client that records the request it would send
 instead of sending it. That request must match the operation its path names in the spec: the
-method, the path parameters in order, every query parameter, `Prefer: wait`, the body and
-response types, and each `Literal` argument's values.
+method, the path parameters in order, every query parameter, `Prefer: wait`, the body type, the
+type of each 2xx response, and each `Literal` argument's values.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ import pytest
 
 from zerogen import AsyncPage, AsyncPaginator, AsyncZeroGen, Page, ZeroGen
 from zerogen._client import Query
+from zerogen._status import ByStatus
 
 SPEC: dict[str, Any] = json.loads(
     (Path(__file__).parent.parent / "openapi.json").read_text(encoding="utf-8")
@@ -68,7 +69,8 @@ class Operation:
     query: dict[str, dict[str, Any]]
     headers: set[str]
     body: str | None
-    response: str | None
+    responses: set[str]
+    """The schema of each 2xx response."""
 
 
 @dataclass
@@ -78,7 +80,8 @@ class Sent:
     query: set[str]
     waits: bool
     body: str | None
-    response: str
+    responses: set[str]
+    """The models the method parses a response into."""
 
 
 class Captured(Exception):
@@ -114,7 +117,9 @@ def operations() -> list[Operation]:
                     query={p["name"]: p["schema"] for p in params if p["in"] == "query"},
                     headers={p["name"] for p in params if p["in"] == "header"},
                     body=ref_name(body.get("schema", {})),
-                    response=ref_name(ok[0]["content"]["application/json"]["schema"]),
+                    responses={
+                        ref_name(r["content"]["application/json"]["schema"]) or "" for r in ok
+                    },
                 )
             )
     return found
@@ -199,9 +204,12 @@ def capture(client: ZeroGen | AsyncZeroGen, target: str) -> tuple[Sent, dict[str
         wait: int | None = None,
         options: object,
     ) -> Any:
-        model: str = cast_to.__self__.__name__
+        if isinstance(cast_to, ByStatus):
+            models = {model.__name__ for model in cast_to.models}
+        else:
+            models = {cast_to.__self__.__name__}
         names = {key for key, value in (query or {}).items() if value is not None}
-        raise Captured(Sent(method, path, names, wait is not None, None, model))
+        raise Captured(Sent(method, path, names, wait is not None, None, models))
 
     def list_(cast_to: Any, path: str, query: Query, options: object) -> Any:
         request(cast_to, "GET", path, query=query, options=options)
@@ -243,7 +251,7 @@ def test_each_method_sends_its_operation_as_the_spec_defines_it(kind: str, targe
     assert sent.query == set(op.query), op.id
     assert bool(WAITS & kwargs.keys()) <= sent.waits <= ("Prefer" in op.headers), op.id
     assert sent.body == op.body, op.id
-    assert sent.response == op.response, op.id
+    assert sent.responses == op.responses, op.id
     if op.method in ("POST", "PATCH", "DELETE"):
         assert "Idempotency-Key" in op.headers, op.id
     for name, hint in kwargs.items():

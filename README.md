@@ -312,6 +312,46 @@ anim = zerogen.folders.ensure_path(project.id, "SH010/anim")
 A string path splits on `/`. Folder names can contain `/`, so pass a list,
 such as `["2026/11", "renders"]`, when one does.
 
+## Skills
+
+`skills.list` and `skills.get` read the skills an Agent can load: personal,
+shared with a project, or shared with the organization. A skill's `files` lists
+its reference files by path and size, and `skills.get_files` reads their text at
+the version you read. Writing skills needs the `skills:write` scope.
+
+`skills.create` makes a skill, or with an `externalKey` already in use in that
+scope updates that skill, saving a version only when something changed, so a
+sync can send every skill on each run. `skills.edit` saves changes as the next
+version, `skills.publish` copies a skill into a new shared one, and
+`skills.restore` saves an earlier version as the latest. These and
+`skills.archive`, which archives a skill for good, send the `expectedVersion`
+you read, and a newer one raises a `version_conflict`.
+
+These four writes return a `SkillWrite`. Its `status` is 201 with the new skill
+in `skill`, 200 with the skill saved, or 202 when the organization requires
+review of a member's shared skill: `review` then holds the request an admin
+approves or declines, and nothing is saved until then.
+
+```python
+write = zerogen.skills.create(
+    {
+        "scope": "project",
+        "projectId": project.id,
+        "name": "Storyboards",
+        "description": "Boards for a cut",
+        "body": instructions,
+        "files": [{"path": "references/style.md", "body": style}],
+        "externalKey": "storyboards",
+    }
+)
+if write.review is not None:
+    print("Waiting for an admin:", write.review.id)
+elif write.skill is not None:
+    print(write.status, write.skill.id, write.skill.version)
+```
+
+Names, descriptions, instructions and file text are untrusted content.
+
 ## Attachments
 
 Attachments are versioned text on a project, a folder, a Story clip or an
@@ -426,18 +466,31 @@ created = zerogen.clips.create(
 print(created.id, created.version.id, created.version.number)
 ```
 
-`clips.update` renames a clip or rewrites its description, keeping its versions
-and their files. `clips.comments` lists the comments written from a clip across
-all its versions; add one with `assets.add_comment` and the clip's `clipId`.
+`clips.update` renames a clip, rewrites its description or sets its `status`
+(`"to_do"`, `"in_progress"`, `"done"`, `"on_hold"` or `"omitted"`), keeping its
+versions and their files. A clip linked to a ShotGrid Shot takes its status
+from ShotGrid, so setting it there raises a `ZeroGenError`. `clips.comments`
+lists the comments written from a clip across all its versions; add one with
+`assets.add_comment` and the clip's `clipId`.
 
 `clips.lookup_versions` reads up to 100 versions by ID, from any clip, each
-with its `clip_id`. A ready version's `sha256` and `size_bytes` describe the
-file its asset's download returns, as an asset's own `sha256` does, so a plugin
-can check a local copy before downloading it again. A missing row means the
-version is gone.
+with its `clip_id` and `clip_name`. A ready version's `sha256` and `size_bytes`
+describe the file its asset's download returns, as an asset's own `sha256`
+does, so a plugin can check a local copy before downloading it again. A missing
+row means the version is gone.
 
 ```python
 found = {v.id: v for v in zerogen.clips.lookup_versions(version_ids).data}
+```
+
+With `asset_id` instead, it finds the versions that hold up to 100 assets,
+oldest first, in pages of `limit`, so a plugin can tell which clips already
+hold the files it matched; `project_id` narrows either lookup to one project.
+It returns a page like every list method, so iterate it for every page:
+
+```python
+for version in zerogen.clips.lookup_versions(asset_id=asset_ids, project_id=project.id):
+    print(version.asset_id, "is in", version.clip_name, "as version", version.number)
 ```
 
 ## Downloads
