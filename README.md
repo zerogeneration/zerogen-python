@@ -437,7 +437,9 @@ retrieval fee.
 Library image or video, and attaches one as a clip's newest version. Reads need
 the `story:read` scope, and reading a clip or its versions also needs
 `library:read`; creating and attaching need `story:edit`. Story has to be
-enabled for your organization, and test keys can't use it.
+enabled for your organization. A test key reaches only the API sandbox's
+sample Story. Every 7 days, ZeroGen replaces the sample and removes the clips
+test keys created.
 
 ```python
 for clip in zerogen.clips.list(project.id):
