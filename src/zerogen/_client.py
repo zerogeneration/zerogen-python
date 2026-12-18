@@ -20,6 +20,7 @@ from ._login import Login, TokenStore, default_token_store
 from ._options import PostRequestOptions, RequestOptions
 from ._pagination import AsyncPage, AsyncPaginator, Page
 from ._retry import RETRY_AFTER_MAX_SECONDS, retry_after
+from ._status import ByStatus
 from ._version import __version__
 from .resources.assets import Assets, AsyncAssets
 from .resources.attachments import AsyncAttachments, Attachments
@@ -256,7 +257,7 @@ class ZeroGen(_BaseClient):
 
     def _request(
         self,
-        cast_to: Callable[[Any], Result],
+        cast_to: Callable[[Any], Result] | ByStatus[Result],
         method: Method,
         path: str,
         *,
@@ -289,6 +290,9 @@ class ZeroGen(_BaseClient):
                 stale = token
                 token = self._signed_in().token(self._http, stale=stale)
                 continue
+            if isinstance(cast_to, ByStatus):
+                by_status = cast("ByStatus[Result]", cast_to)
+                return by_status.parse(response.status_code, response.json())
             return cast_to(response.json())
 
     def _list(
@@ -476,7 +480,7 @@ class AsyncZeroGen(_BaseClient):
 
     async def _request(
         self,
-        cast_to: Callable[[Any], Result],
+        cast_to: Callable[[Any], Result] | ByStatus[Result],
         method: Method,
         path: str,
         *,
@@ -509,6 +513,9 @@ class AsyncZeroGen(_BaseClient):
                 stale = token
                 token = await self._signed_in().token_async(self._http, stale=stale)
                 continue
+            if isinstance(cast_to, ByStatus):
+                by_status = cast("ByStatus[Result]", cast_to)
+                return by_status.parse(response.status_code, response.json())
             return cast_to(response.json())
 
     def _list(

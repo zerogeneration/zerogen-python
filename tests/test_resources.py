@@ -432,6 +432,18 @@ def test_returns_a_list_as_its_first_page(make_client: MakeClient) -> None:
     assert not last.has_next_page()
 
 
+def test_lists_music_models_and_reads_a_sound_effect_model(make_client: MakeClient) -> None:
+    effect = {
+        **model("e/s/text-to-sound-effect"),
+        "capability": "soundEffect",
+        "operation": "text-to-sound-effect",
+    }
+    zerogen, calls = make_client(json_response({"data": [effect], "nextCursor": None}))
+    found = first_page(zerogen.models.list(capability="music")).data[0]
+    assert calls[0].url == "https://api.zerogen.com/v1/models?capability=music"
+    assert (found.capability, found.operation) == ("soundEffect", "text-to-sound-effect")
+
+
 def test_lists_video_models_that_cant_generate_audio(make_client: MakeClient) -> None:
     zerogen, calls = make_client(json_response({"data": [], "nextCursor": None}))
     first_page(zerogen.models.list(audio=False))

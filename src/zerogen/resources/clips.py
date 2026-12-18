@@ -22,12 +22,34 @@ from ..types import (
 )
 
 if TYPE_CHECKING:
-    from .._client import AsyncZeroGen, ZeroGen
+    from .._client import AsyncZeroGen, Query, ZeroGen
     from .._pagination import AsyncPaginator, Page
 
 
 def _path(clip_id: str) -> str:
     return f"/clips/{quote(clip_id, safe='')}"
+
+
+def _values(value: str | Sequence[str] | None) -> list[str] | None:
+    if value is None:
+        return None
+    return [value] if isinstance(value, str) else list(value)
+
+
+def _lookup_query(
+    version_ids: str | Sequence[str] | None,
+    asset_id: str | Sequence[str] | None,
+    project_id: str | None,
+    limit: int | None,
+    cursor: str | None,
+) -> Query:
+    return {
+        "versionId": _values(version_ids),
+        "assetId": _values(asset_id),
+        "projectId": project_id,
+        "limit": limit,
+        "cursor": cursor,
+    }
 
 
 class Clips:
@@ -121,21 +143,37 @@ class Clips:
         )
 
     def lookup_versions(
-        self, version_ids: str | Sequence[str], /, **options: Unpack[RequestOptions]
-    ) -> ClipVersionList:
-        """Reads up to 100 versions by ID, from any of the organization's clips and projects,
-        in the order asked, each with its `clip_id`. An ID that isn't one of the
-        organization's versions is left out, so a missing row means the version is gone. A
-        ready version's `sha256` and `size_bytes` describe the file its asset's download
-        returns: compare them with a local copy before downloading it again. One page holds
-        every result. Needs the `story:read` and `library:read` scopes."""
-        ids = [version_ids] if isinstance(version_ids, str) else list(version_ids)
-        return self._client._request(
+        self,
+        version_ids: str | Sequence[str] | None = None,
+        /,
+        *,
+        asset_id: str | Sequence[str] | None = None,
+        project_id: str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+        **options: Unpack[RequestOptions],
+    ) -> Page[ClipVersion]:
+        """Reads versions by ID, or the versions that hold given assets, from any of the
+        organization's clips and projects or from `project_id` alone, each with its `clip_id`,
+        `clip_name` and `asset_id`. Send `version_ids` or `asset_id`, not both, up to 100 of
+        either. By ID, versions come in the order asked, on one page. By asset, they come
+        oldest first, in pages of `limit`; an asset no clip holds has none. A version that
+        isn't the organization's, was removed from its clip or is in a clip in Trash is left
+        out, so a missing version is gone. A ready version's `sha256` and `size_bytes`
+        describe the file its asset's download returns: compare them with a local copy before
+        downloading it again. Needs the `story:read` and `library:read` scopes.
+
+        Args:
+            asset_id: Find the versions that hold these assets.
+            project_id: Only versions in this project's clips.
+            limit: Versions per page of an asset lookup, up to 100; default 100.
+            cursor: `next_cursor` from an earlier page, with the same filters.
+        """
+        return self._client._list(
             ClipVersionList.model_validate,
-            "GET",
             "/clip-versions",
-            query={"versionId": ids},
-            options=options,
+            _lookup_query(version_ids, asset_id, project_id, limit, cursor),
+            options,
         )
 
     def versions(
@@ -271,22 +309,38 @@ class AsyncClips:
             options,
         )
 
-    async def lookup_versions(
-        self, version_ids: str | Sequence[str], /, **options: Unpack[RequestOptions]
-    ) -> ClipVersionList:
-        """Reads up to 100 versions by ID, from any of the organization's clips and projects,
-        in the order asked, each with its `clip_id`. An ID that isn't one of the
-        organization's versions is left out, so a missing row means the version is gone. A
-        ready version's `sha256` and `size_bytes` describe the file its asset's download
-        returns: compare them with a local copy before downloading it again. One page holds
-        every result. Needs the `story:read` and `library:read` scopes."""
-        ids = [version_ids] if isinstance(version_ids, str) else list(version_ids)
-        return await self._client._request(
+    def lookup_versions(
+        self,
+        version_ids: str | Sequence[str] | None = None,
+        /,
+        *,
+        asset_id: str | Sequence[str] | None = None,
+        project_id: str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+        **options: Unpack[RequestOptions],
+    ) -> AsyncPaginator[ClipVersion]:
+        """Reads versions by ID, or the versions that hold given assets, from any of the
+        organization's clips and projects or from `project_id` alone, each with its `clip_id`,
+        `clip_name` and `asset_id`. Send `version_ids` or `asset_id`, not both, up to 100 of
+        either. By ID, versions come in the order asked, on one page. By asset, they come
+        oldest first, in pages of `limit`; an asset no clip holds has none. A version that
+        isn't the organization's, was removed from its clip or is in a clip in Trash is left
+        out, so a missing version is gone. A ready version's `sha256` and `size_bytes`
+        describe the file its asset's download returns: compare them with a local copy before
+        downloading it again. Needs the `story:read` and `library:read` scopes.
+
+        Args:
+            asset_id: Find the versions that hold these assets.
+            project_id: Only versions in this project's clips.
+            limit: Versions per page of an asset lookup, up to 100; default 100.
+            cursor: `next_cursor` from an earlier page, with the same filters.
+        """
+        return self._client._list(
             ClipVersionList.model_validate,
-            "GET",
             "/clip-versions",
-            query={"versionId": ids},
-            options=options,
+            _lookup_query(version_ids, asset_id, project_id, limit, cursor),
+            options,
         )
 
     def versions(

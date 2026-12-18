@@ -916,6 +916,118 @@ class UpdateLabelRequest(TypedDict, closed=True):
     """
 
 
+class CreateSkillRequestFile(TypedDict, closed=True):
+    path: str
+    """
+    A relative path with forward slashes, such as references/style.md.
+    """
+    body: str
+    """
+    The file's UTF-8 text, at most 64 KiB, kept exactly as sent.
+    """
+
+
+class CreateSkillRequest(TypedDict, closed=True):
+    scope: NotRequired[Literal["private", "project", "organization"]]
+    projectId: NotRequired[str]
+    """
+    The project, for scope project only.
+    """
+    name: str
+    description: str
+    body: str
+    """
+    The instructions, as Markdown.
+    """
+    files: NotRequired[list[CreateSkillRequestFile]]
+    """
+    The skill's reference files, all of them. Updating a skill by externalKey replaces its files with these, and leaves them as they are when this is left out.
+    """
+    externalKey: NotRequired[str]
+    """
+    Your own key for this skill, unique among its scope's live skills. Creating with a key in use updates that skill.
+    """
+
+
+class EditSkillRequestFileChange(TypedDict, closed=True):
+    path: str
+    """
+    A relative path with forward slashes, such as references/style.md.
+    """
+    body: str | None
+    """
+    The file's UTF-8 text, at most 64 KiB, kept exactly as sent. null removes the file.
+    """
+
+
+class EditSkillRequest(TypedDict, closed=True):
+    expectedVersion: int
+    """
+    The skill's latest version as you read it; a newer one is a version_conflict.
+    """
+    name: NotRequired[str]
+    description: NotRequired[str]
+    body: NotRequired[str]
+    """
+    The instructions, as Markdown.
+    """
+    fileChanges: NotRequired[list[EditSkillRequestFileChange]]
+    """
+    Files to add, replace or remove by path; every other file stays as it is.
+    """
+
+
+class PublishSkillRequestFileChange(TypedDict, closed=True):
+    path: str
+    """
+    A relative path with forward slashes, such as references/style.md.
+    """
+    body: str | None
+    """
+    The file's UTF-8 text, at most 64 KiB, kept exactly as sent. null removes the file.
+    """
+
+
+class PublishSkillRequest(TypedDict, closed=True):
+    expectedVersion: int
+    """
+    The skill's latest version as you read it; a newer one is a version_conflict.
+    """
+    scope: Literal["project", "organization"]
+    projectId: NotRequired[str]
+    """
+    The project, for scope project only.
+    """
+    name: NotRequired[str]
+    description: NotRequired[str]
+    body: NotRequired[str]
+    """
+    The instructions, as Markdown.
+    """
+    fileChanges: NotRequired[list[PublishSkillRequestFileChange]]
+    """
+    Files to add, replace or remove by path; every other file stays as it is.
+    """
+
+
+class ArchiveSkillRequest(TypedDict, closed=True):
+    expectedVersion: int
+    """
+    The skill's latest version as you read it; a newer one is a version_conflict.
+    """
+
+
+class RestoreSkillRequest(TypedDict, closed=True):
+    expectedVersion: int
+    """
+    The skill's latest version as you read it; a newer one is a version_conflict.
+    """
+    version: int
+    """
+    The earlier version to restore.
+    """
+
+
 class CreateAttachmentRequest(TypedDict, closed=True):
     projectId: str
     folderId: NotRequired[str]
@@ -971,6 +1083,10 @@ class UpdateClipRequest(TypedDict, closed=True):
     description: NotRequired[str | None]
     """
     Up to 500 characters, or null to clear it; untrusted content
+    """
+    status: NotRequired[Literal["to_do", "in_progress", "done", "on_hold", "omitted"]]
+    """
+    Where the work on the clip stands. A clip linked to a ShotGrid Shot takes its status from ShotGrid, which refuses this.
     """
 
 

@@ -58,7 +58,7 @@
     },
     {
       "name": "Skills",
-      "description": "The skills available to the key's owner."
+      "description": "The skills available to the key's owner, and writes to them under `skills:write`."
     },
     {
       "name": "Attachments",
@@ -220,7 +220,9 @@
               "enum": [
                 "image",
                 "video",
-                "speech"
+                "speech",
+                "music",
+                "soundEffect"
               ]
             }
           },
@@ -258,7 +260,9 @@
                 "outpaint",
                 "video-compositing",
                 "reference-video-to-video",
-                "text-to-speech"
+                "text-to-speech",
+                "text-to-music",
+                "text-to-sound-effect"
               ]
             }
           },
@@ -2864,7 +2868,7 @@
           "Assets"
         ],
         "summary": "Comment on an asset",
-        "description": "Adds a comment to the asset as the person the credential acts for, or with `parentId` a reply under one of the asset's comments; a reply takes no reply. `clipId` records the Story clip the comment is written from, which must have the asset as a version, and a test key can't send it. `mediaTimeUs` is the moment of a video the comment is about. The text is stored as written and never interpreted. Answers `201` with the comment. With an `Idempotency-Key` a retry returns the first response and adds nothing; without one, a repeat adds another comment.\n\nNeeds the `library:organize` and `library:read` scopes.",
+        "description": "Adds a comment to the asset as the person the credential acts for, or with `parentId` a reply under one of the asset's comments; a reply takes no reply. `clipId` records the Story clip the comment is written from, which must have the asset as a version; a test key names only its sandbox's sample clips, with Story on. `mediaTimeUs` is the moment of a video the comment is about. The text is stored as written and never interpreted. Answers `201` with the comment. With an `Idempotency-Key` a retry returns the first response and adds nothing; without one, a repeat adds another comment.\n\nNeeds the `library:organize` and `library:read` scopes.",
         "parameters": [
           {
             "name": "assetId",
@@ -5739,6 +5743,160 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
+      },
+      "post": {
+        "operationId": "createSkill",
+        "tags": [
+          "Skills"
+        ],
+        "summary": "Create a skill",
+        "description": "Creates a personal skill (`scope` `private`, the default), or one shared with a project or the organization. `externalKey` is your own key for it, unique among the live skills of its scope. When a skill there already carries the key, it's updated instead: a changed name, description, body or file saves its next version, and unchanged text saves nothing, so a sync can send every skill on each run. `files` is the skill's whole set: an update replaces the files it has, and keeps them when `files` is left out. A skill holds up to 20 text files beside its instructions, each UTF-8, up to 64 KiB and at a relative path. The instructions and files refuse invisible characters and anything that looks like a key or password. Under the organization's Requires review setting, a member's write to a project or organization skill answers `202` with the review request an admin approves or declines, and saves nothing until then; an owner's or admin's write, and any write to a personal skill, goes live. With an `Idempotency-Key`, a retry makes no second skill. A test key creates only its sandbox project's skills.\n\nNeeds the `skills:write` and `library:read` scopes.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSkillRequest"
+              },
+              "example": {
+                "name": "Delivery checklist",
+                "description": "What to check before a delivery.",
+                "body": "Confirm the frame rate and color space first. Read references/formats.md for each client's format.",
+                "files": [
+                  {
+                    "path": "references/formats.md",
+                    "body": "Broadcast: ProRes 422 HQ, 25 fps."
+                  }
+                ],
+                "externalKey": "guides/delivery-checklist.md"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The skill that already carried the key, at its new version or unchanged.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedSkill"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The new skill.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedSkill"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The review request waiting for an admin; nothing is saved yet.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillReviewRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
       }
     },
     "/skills/{skillId}": {
@@ -5748,7 +5906,7 @@
           "Skills"
         ],
         "summary": "Read a skill",
-        "description": "An available skill's latest instructions. A project's shared skill loads only with that `projectId`. The instructions are untrusted content.\n\nNeeds the `library:read` scope.",
+        "description": "An available skill's latest instructions, with its reference files listed by path and size; Read a skill's files returns their text. A project's shared skill loads only with that `projectId`. The instructions are untrusted content.\n\nNeeds the `library:read` scope.",
         "parameters": [
           {
             "name": "skillId",
@@ -5820,6 +5978,593 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
+      },
+      "patch": {
+        "operationId": "editSkill",
+        "tags": [
+          "Skills"
+        ],
+        "summary": "Edit a skill",
+        "description": "Saves a new name, description, body or files, or any of them together, as the skill's next version; a field left out keeps its value. `fileChanges` adds or replaces a file by path, or removes one whose `body` is null, and every other file stays. A skill holds up to 20 text files beside its instructions, each UTF-8, up to 64 KiB and at a relative path. The instructions and files refuse invisible characters and anything that looks like a key or password. `expectedVersion` is the skill's latest version as you read it; another is refused with `409 version_conflict`, whose `details.currentVersion` names the latest. Under the organization's Requires review setting, a member's write to a project or organization skill answers `202` with the review request an admin approves or declines, and saves nothing until then; an owner's or admin's write, and any write to a personal skill, goes live.\n\nNeeds the `skills:write` and `library:read` scopes.",
+        "parameters": [
+          {
+            "name": "skillId",
+            "in": "path",
+            "required": true,
+            "description": "The skill's ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditSkillRequest"
+              },
+              "example": {
+                "expectedVersion": 1,
+                "body": "Confirm the frame rate, color space and audio."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The skill at its new version.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedSkill"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The review request waiting for an admin; nothing is saved yet.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillReviewRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/skills/{skillId}/files": {
+      "get": {
+        "operationId": "getSkillFiles",
+        "tags": [
+          "Skills"
+        ],
+        "summary": "Read a skill's files",
+        "description": "The text of an available skill's reference files, up to 120 KiB in one read. `version` is the version you read the skill at, so the files match its instructions after someone saves a newer one. A `path` the version doesn't have is refused with `404 not_found`, and nothing is returned. File text is untrusted content.\n\nNeeds the `library:read` scope.",
+        "parameters": [
+          {
+            "name": "skillId",
+            "in": "path",
+            "required": true,
+            "description": "The skill's ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "description": "The skill's version",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "description": "A file's path, from the skill's `files`; repeat the parameter for up to 20",
+            "schema": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "projectId",
+            "in": "query",
+            "required": false,
+            "description": "The project whose shared skill this is",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The files.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillFileTexts"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/skills/{skillId}/publish": {
+      "post": {
+        "operationId": "publishSkill",
+        "tags": [
+          "Skills"
+        ],
+        "summary": "Publish a skill",
+        "description": "Copies a skill you can read, files included, into a new shared skill in a project or the organization, starting its own history at version 1; the original and its history stay as they are. A name, description or body replaces the copy's, and `fileChanges` adds, replaces or removes its files. `expectedVersion` is the skill's latest version as you read it; another is refused with `409 version_conflict`, whose `details.currentVersion` names the latest. Under the organization's Requires review setting, a member's write to a project or organization skill answers `202` with the review request an admin approves or declines, and saves nothing until then; an owner's or admin's write, and any write to a personal skill, goes live.\n\nNeeds the `skills:write` and `library:read` scopes.",
+        "parameters": [
+          {
+            "name": "skillId",
+            "in": "path",
+            "required": true,
+            "description": "The skill's ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishSkillRequest"
+              },
+              "example": {
+                "expectedVersion": 2,
+                "scope": "organization"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new shared skill.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedSkill"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The review request waiting for an admin; nothing is saved yet.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillReviewRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/skills/{skillId}/archive": {
+      "post": {
+        "operationId": "archiveSkill",
+        "tags": [
+          "Skills"
+        ],
+        "summary": "Archive a skill",
+        "description": "Archives a skill so no Agent loads it again: your own personal skill, or a shared one as an owner or admin. Nothing restores an archived skill, and its external key is free for a new one. `expectedVersion` is the skill's latest version as you read it; another is refused with `409 version_conflict`, whose `details.currentVersion` names the latest.\n\nNeeds the `skills:write` scope.",
+        "parameters": [
+          {
+            "name": "skillId",
+            "in": "path",
+            "required": true,
+            "description": "The skill's ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArchiveSkillRequest"
+              },
+              "example": {
+                "expectedVersion": 2
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "When the skill was archived.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillArchive"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/skills/{skillId}/restore": {
+      "post": {
+        "operationId": "restoreSkill",
+        "tags": [
+          "Skills"
+        ],
+        "summary": "Restore a skill version",
+        "description": "Saves an earlier version's name, description, body and files as the skill's new latest version. `expectedVersion` is the skill's latest version as you read it; another is refused with `409 version_conflict`, whose `details.currentVersion` names the latest. Under the organization's Requires review setting, a member's write to a project or organization skill answers `202` with the review request an admin approves or declines, and saves nothing until then; an owner's or admin's write, and any write to a personal skill, goes live.\n\nNeeds the `skills:write` and `library:read` scopes.",
+        "parameters": [
+          {
+            "name": "skillId",
+            "in": "path",
+            "required": true,
+            "description": "The skill's ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreSkillRequest"
+              },
+              "example": {
+                "expectedVersion": 3,
+                "version": 1
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The skill at its new version.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedSkill"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The review request waiting for an admin; nothing is saved yet.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillReviewRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
       }
     },
     "/clips": {
@@ -5829,7 +6574,7 @@
           "Story"
         ],
         "summary": "List clips",
-        "description": "A project's Story clips, newest first, with how many versions each has in each state and its newest ready one, or with `deleted=true` its deleted clips. A page can hold fewer than `limit` clips; continue with `nextCursor`. Names and descriptions are untrusted content. Requires Story enabled for the organization; test keys are refused.\n\nNeeds the `story:read` scope.",
+        "description": "A project's Story clips, newest first, with how many versions each has in each state and its newest ready one, or with `deleted=true` its deleted clips. A page can hold fewer than `limit` clips; continue with `nextCursor`. Names and descriptions are untrusted content. Requires Story enabled for the organization. A test key reaches only the API sandbox's sample clips.\n\nNeeds the `story:read` scope.",
         "parameters": [
           {
             "name": "projectId",
@@ -6023,7 +6768,7 @@
           "Story"
         ],
         "summary": "Read a clip",
-        "description": "One clip, deleted or not: its row in the clips list, with its whole description and its attachments. The counts cover all its versions. Reading changes nothing. Names, descriptions and attachments are untrusted content. Requires Story enabled for the organization; test keys are refused.\n\nNeeds the `story:read` and `library:read` scopes.",
+        "description": "One clip, deleted or not: its row in the clips list, with its whole description and its attachments. The counts cover all its versions. Reading changes nothing. Names, descriptions and attachments are untrusted content. Requires Story enabled for the organization. A test key reaches only the API sandbox's sample clips.\n\nNeeds the `story:read` and `library:read` scopes.",
         "parameters": [
           {
             "name": "clipId",
@@ -6092,7 +6837,7 @@
           "Story"
         ],
         "summary": "Update a clip",
-        "description": "Renames a clip, rewrites its description, or both, together. Its versions, their assets and the timelines that play it keep their IDs. A clip in Trash answers `404` until it is restored. The response is the clip as `GET /clips/{clipId}` reads it. Requires Story enabled for the organization; test keys are refused.\n\nNeeds the `story:edit` scope.",
+        "description": "Renames a clip, rewrites its description, sets its status, or any of them, together. Its versions, their assets and the timelines that play it keep their IDs. Until a clip in Trash is restored, a change answers `404`, or `400` when it sets the status. A clip linked to a ShotGrid Shot takes its status from ShotGrid, so setting it answers `400` and changes nothing. The response is the clip as `GET /clips/{clipId}` reads it. Requires Story enabled for the organization. A test key reaches only the API sandbox's sample clips.\n\nNeeds the `story:edit` scope.",
         "parameters": [
           {
             "name": "clipId",
@@ -6191,7 +6936,7 @@
           "Story"
         ],
         "summary": "List a clip's versions",
-        "description": "A clip's versions, newest first, each with its state and, once ready, the Library asset behind it. Read the asset with `GET /assets/{assetId}` and download it with `GET /assets/{assetId}/download`; a generated version names its run, whose `request` a create can send again and whose `error` says why a failed version failed. Reading changes nothing: a generation that finished reads as `generating` until Story adds it, or until a version is attached to the clip. Requires Story enabled for the organization; test keys are refused.\n\nNeeds the `story:read` and `library:read` scopes.",
+        "description": "A clip's versions, newest first, each with its state and, once ready, the Library asset behind it. Read the asset with `GET /assets/{assetId}` and download it with `GET /assets/{assetId}/download`; a generated version names its run, whose `request` a create can send again and whose `error` says why a failed version failed. Reading changes nothing: a generation that finished reads as `generating` until Story adds it, or until a version is attached to the clip. Requires Story enabled for the organization. A test key reaches only the API sandbox's sample clips.\n\nNeeds the `story:read` and `library:read` scopes.",
         "parameters": [
           {
             "name": "clipId",
@@ -6280,7 +7025,7 @@
           "Story"
         ],
         "summary": "Attach a version",
-        "description": "Adds a ready Library image or video, from any of the organization's projects, as the clip's newest version, without picking it to play anywhere, and answers `201` with it. An asset already among the clip's versions answers `200` with that version, shown again if it was hidden. First, as Story does, the clip's finished generations are added as versions, even when the asset is then refused. One launched from a timeline then plays there if nobody has picked another version for it since. A clip in Trash takes no version until it is restored. Requires Story enabled for the organization; test keys are refused.\n\nNeeds the `story:edit` scope.",
+        "description": "Adds a ready Library image or video, from any of the organization's projects, as the clip's newest version, without picking it to play anywhere, and answers `201` with it. An asset already among the clip's versions answers `200` with that version, shown again if it was hidden. First, as Story does, the clip's finished generations are added as versions, even when the asset is then refused. One launched from a timeline then plays there if nobody has picked another version for it since. A clip in Trash takes no version until it is restored. Requires Story enabled for the organization. A test key reaches only the API sandbox's sample clips.\n\nNeeds the `story:edit` scope.",
         "parameters": [
           {
             "name": "clipId",
@@ -6406,13 +7151,13 @@
           "Story"
         ],
         "summary": "Look up versions",
-        "description": "Up to 100 versions by ID, from any of the organization's clips and projects, in the order asked, each as a clip's versions list shows it, with its `clipId`. An ID that isn't one of the organization's versions is left out, so a missing row means the version is gone. A ready version's `sha256` and `sizeBytes` describe the file its asset's download returns: compare them with a local copy before downloading again. Versions of clips in Trash are included; `GET /clips/{clipId}` says whether a clip is deleted. One page holds every result. Reading changes nothing. Requires Story enabled for the organization; test keys are refused.\n\nNeeds the `story:read` and `library:read` scopes.",
+        "description": "Versions by ID, or the versions that hold given assets, from any of the organization's clips and projects or from `projectId` alone, each as a clip's versions list shows it, with its `clipId` and `assetId`. Send `versionId` or `assetId`, not both, up to 100 of either. By `versionId`, versions come in the order asked and one page holds them all. By `assetId`, they come oldest first, in pages of `limit`; group them by `assetId`, and an asset nothing holds has none. A version that isn't one of the organization's, was removed from its clip or is in a clip in Trash is left out, so a missing version is gone until someone restores it or its clip. A ready version's `sha256` and `sizeBytes` describe the file its asset's download returns: compare them with a local copy before downloading again. A `projectId` the caller can't reach answers `404`. Reading changes nothing. Requires Story enabled for the organization. A test key reaches only the API sandbox's sample clips.\n\nNeeds the `story:read` and `library:read` scopes.",
         "parameters": [
           {
             "name": "versionId",
             "in": "query",
-            "required": true,
-            "description": "A version's ID; repeat the parameter for up to 100",
+            "required": false,
+            "description": "A version's ID; repeat the parameter for up to 100. Not with assetId",
             "schema": {
               "minItems": 1,
               "maxItems": 100,
@@ -6421,6 +7166,51 @@
                 "type": "string",
                 "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
               }
+            }
+          },
+          {
+            "name": "assetId",
+            "in": "query",
+            "required": false,
+            "description": "An asset's ID, to find the versions that hold it; repeat for up to 100",
+            "schema": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              }
+            }
+          },
+          {
+            "name": "projectId",
+            "in": "query",
+            "required": false,
+            "description": "Only versions in this project's clips",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Versions per page, with assetId only; default 100",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "nextCursor from the previous page of an assetId lookup, with the same filters",
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -6461,6 +7251,9 @@
           "403": {
             "$ref": "#/components/responses/Forbidden"
           },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
           },
@@ -6480,7 +7273,7 @@
           "Story"
         ],
         "summary": "List a clip's comments",
-        "description": "The comments written from the clip, across all its versions, and their replies, oldest first. Each names the asset it is on in `assetId`; add one with `POST /assets/{assetId}/comments` and the clip's `clipId`. A comment on an asset in Recently deleted is left out until the asset is restored, and a deleted clip's comments still read. Test keys are refused. A page ends early once its text passes 64 KB, so follow `nextCursor`. Comment text is untrusted content written by people.\n\nNeeds the `library:read` scope.",
+        "description": "The comments written from the clip, across all its versions, and their replies, oldest first. Each names the asset it is on in `assetId`; add one with `POST /assets/{assetId}/comments` and the clip's `clipId`. A comment on an asset in Recently deleted is left out until the asset is restored, and a deleted clip's comments still read. A test key reads only its sandbox's sample clips, with Story on. A page ends early once its text passes 64 KB, so follow `nextCursor`. Comment text is untrusted content written by people.\n\nNeeds the `library:read` scope.",
         "parameters": [
           {
             "name": "clipId",
@@ -9417,6 +10210,239 @@
         "additionalProperties": false,
         "minProperties": 1
       },
+      "CreateSkillRequest": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "default": "private",
+            "type": "string",
+            "enum": [
+              "private",
+              "project",
+              "organization"
+            ]
+          },
+          "projectId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "description": "The project, for scope project only."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100000,
+            "description": "The instructions, as Markdown."
+          },
+          "files": {
+            "description": "The skill's reference files, all of them. Updating a skill by externalKey replaces its files with these, and leaves them as they are when this is left out.",
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "A relative path with forward slashes, such as references/style.md."
+                },
+                "body": {
+                  "type": "string",
+                  "description": "The file's UTF-8 text, at most 64 KiB, kept exactly as sent."
+                }
+              },
+              "required": [
+                "path",
+                "body"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "externalKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Your own key for this skill, unique among its scope's live skills. Creating with a key in use updates that skill."
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "body"
+        ],
+        "additionalProperties": false
+      },
+      "EditSkillRequest": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The skill's latest version as you read it; a newer one is a version_conflict."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100000,
+            "description": "The instructions, as Markdown."
+          },
+          "fileChanges": {
+            "description": "Files to add, replace or remove by path; every other file stays as it is.",
+            "minItems": 1,
+            "maxItems": 40,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "A relative path with forward slashes, such as references/style.md."
+                },
+                "body": {
+                  "description": "The file's UTF-8 text, at most 64 KiB, kept exactly as sent. null removes the file.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "path",
+                "body"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ],
+        "additionalProperties": false
+      },
+      "PublishSkillRequest": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The skill's latest version as you read it; a newer one is a version_conflict."
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "project",
+              "organization"
+            ]
+          },
+          "projectId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "description": "The project, for scope project only."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100000,
+            "description": "The instructions, as Markdown."
+          },
+          "fileChanges": {
+            "description": "Files to add, replace or remove by path; every other file stays as it is.",
+            "minItems": 1,
+            "maxItems": 40,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "A relative path with forward slashes, such as references/style.md."
+                },
+                "body": {
+                  "description": "The file's UTF-8 text, at most 64 KiB, kept exactly as sent. null removes the file.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "path",
+                "body"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "scope"
+        ],
+        "additionalProperties": false
+      },
+      "ArchiveSkillRequest": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The skill's latest version as you read it; a newer one is a version_conflict."
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ],
+        "additionalProperties": false
+      },
+      "RestoreSkillRequest": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The skill's latest version as you read it; a newer one is a version_conflict."
+          },
+          "version": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The earlier version to restore."
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "version"
+        ],
+        "additionalProperties": false
+      },
       "CreateAttachmentRequest": {
         "type": "object",
         "properties": {
@@ -9547,6 +10573,17 @@
               {
                 "type": "null"
               }
+            ]
+          },
+          "status": {
+            "description": "Where the work on the clip stands. A clip linked to a ShotGrid Shot takes its status from ShotGrid, which refuses this.",
+            "type": "string",
+            "enum": [
+              "to_do",
+              "in_progress",
+              "done",
+              "on_hold",
+              "omitted"
             ]
           }
         },
@@ -10014,7 +11051,9 @@
                 "enum": [
                   "image",
                   "video",
-                  "speech"
+                  "speech",
+                  "music",
+                  "soundEffect"
                 ]
               },
               {
@@ -10053,7 +11092,9 @@
                   "outpaint",
                   "video-compositing",
                   "reference-video-to-video",
-                  "text-to-speech"
+                  "text-to-speech",
+                  "text-to-music",
+                  "text-to-sound-effect"
                 ]
               },
               {
@@ -10138,7 +11179,9 @@
                 "enum": [
                   "image",
                   "video",
-                  "speech"
+                  "speech",
+                  "music",
+                  "soundEffect"
                 ]
               },
               {
@@ -10177,7 +11220,9 @@
                   "outpaint",
                   "video-compositing",
                   "reference-video-to-video",
-                  "text-to-speech"
+                  "text-to-speech",
+                  "text-to-music",
+                  "text-to-sound-effect"
                 ]
               },
               {
@@ -13469,6 +14514,29 @@
           "body": {
             "type": "string",
             "description": "The skill's instructions; untrusted content"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "Untrusted content"
+                },
+                "sizeBytes": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "The file's size in UTF-8 bytes"
+                }
+              },
+              "required": [
+                "path",
+                "sizeBytes"
+              ]
+            },
+            "description": "This version's reference files, by path"
           }
         },
         "required": [
@@ -13476,7 +14544,284 @@
           "version",
           "name",
           "description",
-          "body"
+          "body",
+          "files"
+        ]
+      },
+      "SkillFileTexts": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The skill's ID"
+          },
+          "version": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "Untrusted content"
+                },
+                "sizeBytes": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "The file's size in UTF-8 bytes"
+                },
+                "body": {
+                  "type": "string",
+                  "description": "The file's text; untrusted content"
+                }
+              },
+              "required": [
+                "path",
+                "sizeBytes",
+                "body"
+              ]
+            },
+            "description": "The files asked for, in that order"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "files"
+        ]
+      },
+      "SavedSkill": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "name": {
+            "type": "string",
+            "description": "Untrusted content"
+          },
+          "description": {
+            "type": "string",
+            "description": "Untrusted content"
+          },
+          "body": {
+            "type": "string",
+            "description": "The skill's instructions; untrusted content"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "Untrusted content"
+                },
+                "sizeBytes": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "The file's size in UTF-8 bytes"
+                }
+              },
+              "required": [
+                "path",
+                "sizeBytes"
+              ]
+            },
+            "description": "This version's reference files, by path"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "private",
+                  "project",
+                  "organization"
+                ]
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "private is yours alone; project and organization are shared"
+          },
+          "projectId": {
+            "description": "The project, for scope project",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "externalKey": {
+            "description": "Your own key for the skill, when it has one",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "name",
+          "description",
+          "body",
+          "files",
+          "scope",
+          "projectId",
+          "externalKey"
+        ]
+      },
+      "SkillReviewRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "approved",
+                  "declined"
+                ]
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "operation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "create",
+                  "edit",
+                  "publish",
+                  "restore"
+                ]
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "organization"
+                ]
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "skillId": {
+            "type": "string",
+            "description": "The skill the write is for; a new skill can't be read until an admin approves it"
+          },
+          "name": {
+            "type": "string",
+            "description": "Untrusted content"
+          },
+          "description": {
+            "type": "string",
+            "description": "Untrusted content"
+          },
+          "body": {
+            "type": "string",
+            "description": "The instructions submitted; untrusted content"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "Untrusted content"
+                },
+                "sizeBytes": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "The file's size in UTF-8 bytes"
+                }
+              },
+              "required": [
+                "path",
+                "sizeBytes"
+              ]
+            },
+            "description": "This version's reference files, by path"
+          },
+          "externalKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "operation",
+          "scope",
+          "projectId",
+          "skillId",
+          "name",
+          "description",
+          "body",
+          "files",
+          "externalKey",
+          "createdAt"
+        ]
+      },
+      "SkillArchive": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "id",
+          "archivedAt"
         ]
       },
       "AttachmentParent": {
@@ -14127,6 +15472,13 @@
             "type": "string",
             "description": "The clip the version is in"
           },
+          "clipName": {
+            "description": "That clip's name. Untrusted content; null for an unnamed clip",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "number": {
             "type": "integer",
             "exclusiveMinimum": 0,
@@ -14256,6 +15608,7 @@
         "required": [
           "id",
           "clipId",
+          "clipName",
           "number",
           "state",
           "hidden",
