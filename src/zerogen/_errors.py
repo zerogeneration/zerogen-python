@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Literal, TypeAlias, cast
+from typing import TYPE_CHECKING, Any, Literal, TypeAlias, cast
 
 import httpx
+
+if TYPE_CHECKING:
+    from .types import Upload
 
 ErrorReason: TypeAlias = (
     Literal[
@@ -122,6 +125,48 @@ def storage_error(response: httpx.Response) -> ZeroGenError:
         retryable=response.status_code == 429 or response.status_code >= 500,
         headers=response.headers,
     )
+
+
+class UploadFailedError(ZeroGenError):
+    """An upload ended `failed`. `code`, `message`, `param`, `retryable`, `details` and `reason`
+    come from the upload's `error`. `status` is the HTTP status of the response that reported
+    the failure, usually 200, since the request itself succeeded. A failed upload can't be
+    completed again: upload the file again."""
+
+    upload_id: str
+    upload: Upload
+    """The upload as the API last returned it."""
+
+    def __init__(self, upload: Upload, response: httpx.Response) -> None:
+        error = upload.error
+        details = error.details.model_dump(by_alias=True) if error and error.details else None
+        super().__init__(
+            error.message if error else f"Upload {upload.id} failed.",
+            status=response.status_code,
+            code=error.code if error else "internal",
+            param=error.param if error else None,
+            details=details,
+            retryable=error.retryable if error else False,
+            headers=response.headers,
+        )
+        self.upload_id = upload.id
+        self.upload = upload
+
+
+class UploadCancelledError(Exception):
+    """`ZeroGen.uploads.upload` or `resume` stopped because its `cancel` event was set. An upload
+    already created stays open for 24 hours: send the rest of the file with `uploads.resume`."""
+
+    upload_id: str | None
+    """The upload to resume, or None when it stopped before creating one."""
+
+    def __init__(self, upload_id: str | None) -> None:
+        super().__init__(
+            f"Stopped uploading; resume upload {upload_id} within 24 hours."
+            if upload_id
+            else "Stopped before creating the upload."
+        )
+        self.upload_id = upload_id
 
 
 class ZeroGenConnectionError(Exception):
