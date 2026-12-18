@@ -196,6 +196,8 @@ from ._responses import (
     Upload,
     UploadFolder,
     UploadUpload,
+    UploadUpload1,
+    UploadUpload1Part,
 )
 
 __all__ = [
@@ -392,4 +394,6 @@ __all__ = [
     "Upload",
     "UploadFolder",
     "UploadUpload",
+    "UploadUpload1",
+    "UploadUpload1Part",
 ]
