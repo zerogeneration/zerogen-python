@@ -461,7 +461,7 @@ def test_uploads_bytes_to_the_target_without_the_api_key_then_completes(
     ready = run(zerogen.uploads.upload(HELLO, filename="shot.PNG", project_id="p1"))
     asset_id: str = ready.input_asset_id
     assert asset_id == "a1"
-    assert ready.status == "ready"
+    assert ready.status == "completed"
     assert calls[0].json() == {
         "filename": "shot.PNG",
         "mimeType": "image/png",
@@ -518,10 +518,12 @@ def test_reuses_an_identical_file_the_project_already_has(
 ) -> None:
     path = tmp_path / "clip.mov"
     path.write_bytes(HELLO)
-    zerogen, calls = make_client(json_response(upload(inputAssetId="a0")))
+    # An API from before the rename answers ready for a finished upload.
+    zerogen, calls = make_client(json_response(upload(status="ready", inputAssetId="a0")))
     with path.open("rb") as file:
         ready = run(zerogen.uploads.upload(file))
     assert ready.input_asset_id == "a0"
+    assert ready.status == "completed"
     assert not ready.declaration_recorded
     assert calls[0].json()["filename"] == "clip.mov"
     assert calls[0].json()["mimeType"] == "video/quicktime"
