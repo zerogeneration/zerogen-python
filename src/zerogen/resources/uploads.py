@@ -186,29 +186,48 @@ class _File:
 
 class _Reader:
     """Reads a file at any offset: through its own handle for a path, through the shared file
-    object under a lock, or from the bytes."""
+    object under a lock, or from the bytes. Closing it waits for reads in worker threads to end,
+    so a task cancelled while a thread reads never leaves that thread using the file."""
 
     def __init__(self, file: _File) -> None:
         self.file = file
         self.handle = open(file.path, "rb") if file.path is not None else None  # noqa: SIM115
+        self._busy = threading.Condition()
+        self._reads = 0
+        self._closed = False
 
     def read(self, offset: int, size: int) -> bytes:
-        file = self.file
-        if file.data is not None:
-            chunk = file.data[offset : offset + size]
-        elif self.handle is not None:
-            self.handle.seek(offset)
-            chunk = self.handle.read(size)
-        else:
-            assert file.stream is not None
-            with file.lock:
-                file.stream.seek(file.start + offset)
-                chunk = file.stream.read(size)
+        with self._busy:
+            if self._closed:
+                raise ValueError("The upload stopped reading the file.")
+            self._reads += 1
+        try:
+            chunk = self._read(offset, size)
+        finally:
+            with self._busy:
+                self._reads -= 1
+                self._busy.notify_all()
         if len(chunk) != size:
             raise ValueError("The file is shorter than it was when the upload started.")
         return chunk
 
+    def _read(self, offset: int, size: int) -> bytes:
+        file = self.file
+        if file.data is not None:
+            return file.data[offset : offset + size]
+        if self.handle is not None:
+            self.handle.seek(offset)
+            return _read_fully(self.handle, size)
+        assert file.stream is not None
+        with file.lock:
+            file.stream.seek(file.start + offset)
+            return _read_fully(file.stream, size)
+
     def close(self) -> None:
+        with self._busy:
+            self._closed = True
+            while self._reads:
+                self._busy.wait()
         if self.handle is not None:
             self.handle.close()
 
@@ -217,6 +236,20 @@ class _Reader:
 
     def __exit__(self, *_: object) -> None:
         self.close()
+
+
+def _read_fully(stream: IO[bytes], size: int) -> bytes:
+    """Reads `size` bytes, or fewer only at the end of the file: a stream may return less than
+    it was asked for before then."""
+    chunks: list[bytes] = []
+    left = size
+    while left:
+        chunk = stream.read(left)
+        if not chunk:
+            break
+        chunks.append(chunk)
+        left -= len(chunk)
+    return b"".join(chunks)
 
 
 async def _open_reader(file: _File) -> _Reader:
@@ -299,10 +332,8 @@ async def _async_chunks(reader: _Reader, piece: _Piece) -> AsyncIterator[bytes]:
 
 def _missing_parts(error: ZeroGenError) -> bool:
     """Whether completing refused because parts are missing or the wrong size."""
-    return (
-        error.code == "validation_failed"
-        and error.param == "parts"
-        and isinstance((error.details or {}).get("missingParts"), list)
+    return error.code == "validation_failed" and isinstance(
+        (error.details or {}).get("missingParts"), list
     )
 
 

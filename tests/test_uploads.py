@@ -271,10 +271,11 @@ def test_takes_a_new_target_rather_than_start_a_part_on_one_about_to_expire(
 
 def test_sends_the_parts_completing_says_are_missing(make_client: MakeClient) -> None:
     again = f"{STORAGE}/u1/2?X-Amz-Signature=new"
+    # details.missingParts is the contract; the error's param isn't.
     zerogen, calls = make_client(
         json_response(pending(parts(1, 2, 3)), 201),
         *[storage()] * 3,
-        api_error(400, "validation_failed", param="parts", details={"missingParts": [2]}),
+        api_error(400, "validation_failed", details={"missingParts": [2]}),
         json_response(pending(parts(2, p2=again))),
         storage(),
         json_response(completed_upload()),
@@ -773,3 +774,66 @@ def test_cancelling_an_async_upload_stops_every_part_at_once(tmp_path: Path) -> 
     for thread in left:
         thread.join(timeout=5)
     assert [thread for thread in left if thread.is_alive()] == []
+
+
+class _ShortReads(io.BytesIO):
+    """A file object that, like a raw stream, can return fewer bytes than it was asked for."""
+
+    def read(self, size: int | None = -1, /) -> bytes:
+        return super().read(7 if size is None or size < 0 else min(size, 7))
+
+
+def test_reads_a_stream_that_returns_less_than_it_was_asked_for(make_client: MakeClient) -> None:
+    zerogen, calls = make_client(
+        json_response(pending(parts(1, 2, 3)), 201),
+        *[storage()] * 3,
+        json_response(completed_upload()),
+    )
+    run(zerogen.uploads.upload(_ShortReads(CONTENT), filename="cut.mp4"))
+    assert puts(calls) == {
+        part(1)["url"]: CONTENT[:1200],
+        part(2)["url"]: CONTENT[1200:2400],
+        part(3)["url"]: CONTENT[2400:],
+    }
+
+
+def test_task_cancel_waits_for_a_read_in_a_worker_thread() -> None:
+    import asyncio
+
+    class SlowFile(io.BytesIO):
+        active = 0
+        after_cancel = 0
+        cancelled = False
+
+        def read(self, size: int | None = -1, /) -> bytes:
+            SlowFile.active += 1
+            try:
+                if SlowFile.cancelled:
+                    SlowFile.after_cancel += 1
+                time.sleep(0.3)
+                return super().read(size)
+            finally:
+                SlowFile.active -= 1
+
+    async def handle(request: httpx.Request) -> httpx.Response:
+        raise AssertionError(f"Unexpected request: {request.url}")
+
+    zerogen = AsyncZeroGen(
+        api_key="zg_test_key",
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(handle)),
+    )
+
+    async def main() -> None:
+        # Hashing reads the file in a worker thread; asyncio's own cancel doesn't wait for it.
+        task = asyncio.create_task(zerogen.uploads.upload(SlowFile(CONTENT), filename="cut.mp4"))
+        while not SlowFile.active:
+            await asyncio.sleep(0.01)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        SlowFile.cancelled = True
+        assert SlowFile.active == 0
+        await asyncio.sleep(0.5)
+        assert SlowFile.after_cancel == 0
+
+    asyncio.run(main())
