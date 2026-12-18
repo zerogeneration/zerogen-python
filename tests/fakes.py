@@ -171,7 +171,7 @@ def upload(id: str = "u1", **fields: Any) -> dict[str, Any]:
     return {
         "id": id,
         "projectId": "p1",
-        "status": "ready",
+        "status": "completed",
         "inputAssetId": "a1",
         "upload": None,
         "runId": None,

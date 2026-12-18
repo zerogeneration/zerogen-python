@@ -22,13 +22,14 @@ from .resources.assets import AudioRecipe, FrameRecipe, ImageRecipe, TransformRe
 from .resources.luts import Lut
 from .resources.runs import RunStatus, has_ended
 from .resources.skills import SkillWrite
-from .resources.uploads import ReadyUpload, UploadSource
+from .resources.uploads import CompletedUpload, ReadyUpload, UploadSource
 
 __all__ = [
     "AsyncPage",
     "AsyncPaginator",
     "AsyncZeroGen",
     "AudioRecipe",
+    "CompletedUpload",
     "DeviceLogin",
     "Download",
     "DownloadDestination",

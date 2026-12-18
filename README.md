@@ -156,7 +156,7 @@ running; to stop it, call `runs.cancel`.
 ## Inputs
 
 Give a run an input by asset ID or by `https` URL. To upload a file, use
-`uploads.upload`, which returns when the asset is ready:
+`uploads.upload`, which returns when the upload completes:
 
 ```python
 upload = zerogen.uploads.upload("storyboard.png")

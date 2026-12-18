@@ -270,7 +270,7 @@
             "name": "q",
             "in": "query",
             "required": false,
-            "description": "Search model IDs and labels, including the maker and related operations",
+            "description": "Search model IDs and names, including the maker and related operations",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -12122,17 +12122,17 @@
                 "type": "string",
                 "enum": [
                   "upload_required",
-                  "ready"
+                  "completed"
                 ]
               },
               {
                 "type": "string"
               }
             ],
-            "description": "upload_required: PUT the bytes, then complete; ready: the asset can be used"
+            "description": "upload_required: PUT the bytes, then complete; completed: the asset can be used"
           },
           "inputAssetId": {
-            "description": "Once ready, the Library asset to send as a run input; an identical file already in the project is reused",
+            "description": "Once completed, the Library asset to send as a run input; an identical file already in the project is reused",
             "type": [
               "string",
               "null"
@@ -12214,7 +12214,7 @@
                 "type": "null"
               }
             ],
-            "description": "Whether the asset was added to the folder named at create, answered when the upload becomes ready; null when no folder was named, before then, and on a later read"
+            "description": "Whether the asset was added to the folder named at create, answered when the upload completes; null when no folder was named, before then, and on a later read"
           }
         },
         "required": [

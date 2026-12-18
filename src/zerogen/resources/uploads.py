@@ -48,10 +48,10 @@ _MIME_TYPES = {
 }
 
 
-class ReadyUpload(Upload):
-    """An upload whose Library asset is ready to use as a run input."""
+class CompletedUpload(Upload):
+    """A completed upload, whose Library asset can be used as a run input."""
 
-    status: Literal["ready"]  # pyright: ignore[reportIncompatibleVariableOverride]
+    status: Literal["completed"]  # pyright: ignore[reportIncompatibleVariableOverride]
     input_asset_id: str = Field(alias="inputAssetId")  # pyright: ignore[reportIncompatibleVariableOverride]
     declaration_recorded: bool = False
     """Whether ZeroGen recorded the `declaration` given to `uploads.upload`: with the upload, or
@@ -59,6 +59,15 @@ class ReadyUpload(Upload):
     when that file already had one, was made in ZeroGen, was uploaded by someone else, or is a
     declared source or what one was made from. `run_id` stays as the API returned it, so after
     a declaration on that existing file it's None, and the run is on the asset."""
+
+
+ReadyUpload = CompletedUpload
+"""Deprecated: the API calls a finished upload `completed`. Use `CompletedUpload`."""
+
+
+def _completed_status(upload: Upload) -> bool:
+    # The API answered "ready" for a finished upload until it took the name "completed".
+    return upload.status in ("completed", "ready")
 
 
 class _File:
@@ -167,10 +176,12 @@ def _refused(error: ZeroGenError) -> bool:
     )
 
 
-def _ready(upload: Upload) -> ReadyUpload:
-    if upload.status != "ready" or upload.input_asset_id is None:
-        raise RuntimeError(f"Upload {upload.id} isn't ready.")
-    return ReadyUpload.model_validate(upload.model_dump(by_alias=True))
+def _completed(upload: Upload) -> CompletedUpload:
+    if not _completed_status(upload) or upload.input_asset_id is None:
+        raise RuntimeError(f"Upload {upload.id} didn't complete.")
+    return CompletedUpload.model_validate(
+        {**upload.model_dump(by_alias=True), "status": "completed"}
+    )
 
 
 def _target(upload: Upload, file: _File) -> tuple[str, str, dict[str, str]]:
@@ -201,9 +212,9 @@ class Uploads:
         declaration: DeclareUploadRequest | None = None,
         naming: CreateUploadRequestNaming | None = None,
         **options: Unpack[RequestOptions],
-    ) -> ReadyUpload:
-        """Uploads a file into the Library and returns it when it's ready to use as a run input,
-        with its `input_asset_id`.
+    ) -> CompletedUpload:
+        """Uploads a file into the Library and returns it when it completes, with the
+        `input_asset_id` to use as a run input.
 
         Args:
             file: A path, the file's bytes, or a binary file object that can seek.
@@ -236,7 +247,7 @@ class Uploads:
         upload = self._client._request(
             Upload.model_validate, "POST", "/uploads", body=body, options=options
         )
-        if upload.status != "ready":
+        if not _completed_status(upload):
             method, url, headers = _target(upload, source)
             self._client._storage(
                 method,
@@ -247,7 +258,7 @@ class Uploads:
                 max_retries=options.get("max_retries", self._client.max_retries),
             )
             upload = self.complete(upload.id, **options)
-        ready = _ready(upload)
+        ready = _completed(upload)
         if declaration is None:
             return ready
         recorded = ready.run_id is not None or self._declare(
@@ -305,9 +316,9 @@ class AsyncUploads:
         declaration: DeclareUploadRequest | None = None,
         naming: CreateUploadRequestNaming | None = None,
         **options: Unpack[RequestOptions],
-    ) -> ReadyUpload:
-        """Uploads a file into the Library and returns it when it's ready to use as a run input,
-        with its `input_asset_id`.
+    ) -> CompletedUpload:
+        """Uploads a file into the Library and returns it when it completes, with the
+        `input_asset_id` to use as a run input.
 
         Args:
             file: A path, the file's bytes, or a binary file object that can seek.
@@ -341,7 +352,7 @@ class AsyncUploads:
         upload = await self._client._request(
             Upload.model_validate, "POST", "/uploads", body=body, options=options
         )
-        if upload.status != "ready":
+        if not _completed_status(upload):
             method, url, headers = _target(upload, source)
             await self._client._storage(
                 method,
@@ -352,7 +363,7 @@ class AsyncUploads:
                 max_retries=options.get("max_retries", self._client.max_retries),
             )
             upload = await self.complete(upload.id, **options)
-        ready = _ready(upload)
+        ready = _completed(upload)
         if declaration is None:
             return ready
         recorded = ready.run_id is not None or await self._declare(

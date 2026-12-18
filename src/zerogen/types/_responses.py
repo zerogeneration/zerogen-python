@@ -392,13 +392,13 @@ class Upload(BaseModel):
     """
     The declared upload's run, or null when none was created
     """
-    status: Literal["upload_required", "ready"] | str
+    status: Literal["upload_required", "completed"] | str
     """
-    upload_required: PUT the bytes, then complete; ready: the asset can be used
+    upload_required: PUT the bytes, then complete; completed: the asset can be used
     """
     input_asset_id: str | None = Field(..., alias="inputAssetId")
     """
-    Once ready, the Library asset to send as a run input; an identical file already in the project is reused
+    Once completed, the Library asset to send as a run input; an identical file already in the project is reused
     """
     upload: UploadUpload | None
     """
@@ -406,7 +406,7 @@ class Upload(BaseModel):
     """
     folder: UploadFolder | None
     """
-    Whether the asset was added to the folder named at create, answered when the upload becomes ready; null when no folder was named, before then, and on a later read
+    Whether the asset was added to the folder named at create, answered when the upload completes; null when no folder was named, before then, and on a later read
     """
 
 
