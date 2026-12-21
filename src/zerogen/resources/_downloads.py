@@ -134,11 +134,14 @@ def _replacing(path: str) -> Generator[IO[bytes]]:
     None of it awaits, so cancelling an async download can't leave the temporary file behind."""
     # A process can change its directory during a download, so the path must be absolute.
     path = os.path.join(os.getcwd(), path)
-    # Unlike this, `realpath` drops a missing directory followed by `..`, which can lead to a
-    # file that the link doesn't reach.
+    exists = os.path.exists(path)
+    if exists and os.path.islink(path):
+        # The system knows where a link leads, even one inside a Windows junction.
+        path = os.path.realpath(path)
+    # For a link to a file that doesn't exist yet, `realpath` would drop a missing directory
+    # followed by `..`, which can lead to a file that the link doesn't reach.
     while os.path.islink(path):
         path = os.path.join(os.path.dirname(path), os.readlink(path))
-    exists = os.path.exists(path)
     if exists:
         # Replacing a file needs no permission to write to it, so check for that first.
         open(path, "ab").close()

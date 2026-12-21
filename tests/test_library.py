@@ -1101,6 +1101,28 @@ def test_replaces_the_file_a_symbolic_link_points_to(
     assert _files(folder) == {"v1.png": HELLO}
 
 
+def test_follows_a_link_inside_a_linked_directory_as_the_system_does(
+    make_client: MakeClient, tmp_path: Path
+) -> None:
+    zerogen, _ = make_client(
+        json_response(download_link(SIGNED)), httpx.Response(200, content=HELLO)
+    )
+    renders = tmp_path / "store" / "renders"
+    work = tmp_path / "work"
+    renders.mkdir(parents=True)
+    work.mkdir()
+    (tmp_path / "store" / "image.png").write_bytes(b"original")
+    (work / "image.png").write_bytes(b"other")
+    try:
+        (work / "renders").symlink_to(renders, target_is_directory=True)
+        (renders / "latest.png").symlink_to(Path("..", "image.png"))
+    except OSError:
+        pytest.skip("This account can't create symbolic links.")
+    run(zerogen.assets.download("a1", work / "renders" / "latest.png"))
+    assert (tmp_path / "store" / "image.png").read_bytes() == HELLO
+    assert (work / "image.png").read_bytes() == b"other"
+
+
 @pytest.mark.skipif(os.name == "nt", reason="Windows drops a missing directory before `..`")
 def test_keeps_a_file_that_a_broken_link_doesnt_reach(
     make_client: MakeClient, tmp_path: Path
