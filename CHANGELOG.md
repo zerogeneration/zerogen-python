@@ -1,16 +1,18 @@
 # Changelog
 
-## Unreleased
+## 0.9.0
 
-Recoverable uploads. `uploads.upload` works both with the API that completes
-an upload at once and with the one that sends large files in parts and
-completes them in the background, so code that calls it keeps working.
+Uploading a new file needs this version or later. Since December 21, the API
+finishes uploads in the background and takes files larger than 64 MiB in parts,
+up to 5 GiB. Earlier versions raise an error for a new file, even when a file
+of 64 MiB or less reaches the Library. Code that calls `uploads.upload` keeps
+working once you upgrade.
 
 ### Migrating from 0.8
 
 Types change, and what `uploads.complete` can return.
 
-| 0.8 | Unreleased |
+| 0.8 | 0.9 |
 | --- | --- |
 | `Upload.upload`, an `UploadUpload` with `url` | an `UploadTarget`: an `UploadSingleTarget` with `url`, or an `UploadPartsTarget`. Check `isinstance(target, UploadSingleTarget)` before reading `url` |
 | `Upload.status`, `upload_required` or `completed` | it can also be `processing` or `failed` |
@@ -40,14 +42,8 @@ Types change, and what `uploads.complete` can return.
   instead of running on in a thread.
 - `uploads.reissue_target` signs a pending upload's target again, for only the
   parts still missing. `uploads.complete` and `uploads.get` take `wait`.
-- Against an API without recoverable uploads, `complete` answers completed at
-  once. A target that expires, or that storage refuses, raises a
-  `ZeroGenError` saying the API can't sign a new one, with storage's status
-  and code, caused by storage's error.
 - A PUT to storage waits up to `timeout`, 120 seconds by default, on each
   step, where 0.8 waited without limit, so a stalled part is retried.
-  Completing inside `upload` waits up to 900 seconds on each step, since an
-  API without asynchronous completion completes a large file in one request.
 - Uploads work with a stored sign-in and `organization` as with an API key,
   and neither credential goes to storage.
 - When the API leaves an upload where `upload` can't take it further, at a
