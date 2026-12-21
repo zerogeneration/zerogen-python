@@ -587,6 +587,11 @@ The `filename` is untrusted content, so don't use it as a path yourself.
 Windows refuses. When a file in the directory already has that name, it adds a
 number, as in `lighthouse (1).png`, rather than overwrite the file.
 
+A download to a path writes a temporary file in the same directory, and moves it
+to the path once the whole file arrives. If the download fails, a file already
+at the path stays as it was. A file it replaces passes on its permissions,
+except on Windows, where the new file gets the directory's.
+
 Each call reads a new signed link and sends it to storage without your API key
 or sign-in.
 When storage refuses a link as expired, it reads a new one and tries once more.

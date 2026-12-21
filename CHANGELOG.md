@@ -62,6 +62,11 @@ Types change, and what `uploads.complete` can return.
   `assets.get_comment_annotation_download` reads its signed link.
 - Comments carry `shotgrid`, with the author's name, when they mirror a
   ShotGrid Note. `created_by` is None on those.
+- A download to a path, with `assets.download`,
+  `assets.download_comment_annotation` or `runs.download_output`, replaces a
+  file already there only once the whole download arrives. One that failed
+  partway used to delete that file. It now needs permission to create a file in
+  the path's directory.
 - Types: `Upload.error`, `UploadTarget`, `UploadSingleTarget`,
   `UploadPartsTarget`, `UploadPart`, `UploadFailedError` and
   `UploadCancelledError`.

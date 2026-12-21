@@ -296,8 +296,9 @@ class Runs:
         and returns a `DownloadInfo`.
 
         Args:
-            destination: A path, which is removed again if the download fails partway, or a
-                binary file object open for writing.
+            destination: A path, or a binary file object open for writing. A file already at
+                the path is replaced only once the whole download arrives, and stays as it was
+                if the download fails.
         """
         return _downloads.download(
             self._client,
@@ -511,8 +512,9 @@ class AsyncRuns:
         and returns a `DownloadInfo`.
 
         Args:
-            destination: A path, which is removed again if the download fails partway, or a
-                binary file object open for writing, written to in a worker thread.
+            destination: A path, or a binary file object open for writing, written to in a
+                worker thread. A file already at the path is replaced only once the whole
+                download arrives, and stays as it was if the download fails.
         """
         return await _downloads.async_download(
             self._client,
