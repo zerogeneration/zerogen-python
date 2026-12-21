@@ -501,6 +501,21 @@ def test_resumes_only_with_a_file_the_size_the_parts_imply(make_client: MakeClie
     assert len(calls) == 2
 
 
+def test_resumes_only_with_a_file_that_ends_where_the_last_part_does(
+    make_client: MakeClient,
+) -> None:
+    # One byte more still fits the last part's range, and would be left out of the asset.
+    zerogen, calls = make_client(
+        json_response(pending(None)),
+        json_response(pending(parts(3))),
+        httpx.Response(200),
+        json_response(completed_upload()),
+    )
+    with pytest.raises(ValueError, match="isn't the file"):
+        run(zerogen.uploads.resume("u1", CONTENT + b"x"))
+    assert len(calls) == 2
+
+
 def test_raises_an_async_uploads_file_error_as_itself(tmp_path: Path) -> None:
     path = tmp_path / "cut.mp4"
     path.write_bytes(CONTENT)

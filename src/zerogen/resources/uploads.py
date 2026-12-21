@@ -289,10 +289,13 @@ def _pieces(target: UploadTarget, file: _File) -> list[_Piece]:
     if isinstance(target, UploadPartsTarget):
         pieces = [_Piece(part.offset_bytes, part.size_bytes, part.url) for part in target.parts]
         # Only the last part may be short, so the parts fix the file's size to within one part,
-        # even when the target lists only the parts still missing.
+        # even when the target lists only the parts still missing. The last part, when listed,
+        # ends where the file does.
         largest = target.part_count * target.part_size_bytes
         if not largest - target.part_size_bytes < file.size <= largest or any(
-            piece.offset + piece.size > file.size for piece in pieces
+            part.part_number == target.part_count
+            and part.offset_bytes + part.size_bytes != file.size
+            for part in target.parts
         ):
             raise ValueError(
                 "This file's size doesn't match the upload's parts, so it isn't the file the "
