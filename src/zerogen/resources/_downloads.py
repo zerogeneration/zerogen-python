@@ -15,13 +15,15 @@ import httpx
 
 from .._errors import ZeroGenConnectionError, ZeroGenError
 from .._options import RequestOptions
-from ..types import AssetDownload
+from ..types import AssetDownload, CommentAnnotationDownload
 
 if TYPE_CHECKING:
     from .._client import AsyncZeroGen, ZeroGen
 
 DownloadDestination: TypeAlias = Union[str, "os.PathLike[str]", IO[bytes]]
 """Where to write a download: a path, or a binary file object open for writing."""
+
+_Link: TypeAlias = AssetDownload | CommentAnnotationDownload
 
 _UNSAFE_CHARACTERS = re.compile(r'[\x00-\x1f\x7f<>:"/\\|?*]')
 _DEVICE_NAME = re.compile(
@@ -168,13 +170,13 @@ async def _async_create(
     raise FileExistsError(f"Every name for {name!r} in the directory is taken.")
 
 
-def _info(link: AssetDownload, size: int) -> DownloadInfo:
+def _info(link: _Link, size: int) -> DownloadInfo:
     return DownloadInfo(link.asset_id, link.filename, link.mime_type, size)
 
 
 def _open(
-    client: ZeroGen, read_link: Callable[[], AssetDownload], options: RequestOptions
-) -> tuple[httpx.Response, AssetDownload]:
+    client: ZeroGen, read_link: Callable[[], _Link], options: RequestOptions
+) -> tuple[httpx.Response, _Link]:
     """Reads a new link and opens it in storage, without the API key or any of the client's
     headers. When storage refuses the link as expired, it reads a new one once."""
     refreshed = False
@@ -200,9 +202,9 @@ def _open(
 
 async def _async_open(
     client: AsyncZeroGen,
-    read_link: Callable[[], Awaitable[AssetDownload]],
+    read_link: Callable[[], Awaitable[_Link]],
     options: RequestOptions,
-) -> tuple[httpx.Response, AssetDownload]:
+) -> tuple[httpx.Response, _Link]:
     refreshed = False
     while True:
         link = await read_link()
@@ -226,7 +228,7 @@ async def _async_open(
 
 def download(
     client: ZeroGen,
-    read_link: Callable[[], AssetDownload],
+    read_link: Callable[[], _Link],
     destination: DownloadDestination | None,
     options: RequestOptions,
 ) -> Download | DownloadInfo:
@@ -244,7 +246,7 @@ def download(
 
 def download_to(
     client: ZeroGen,
-    read_link: Callable[[], AssetDownload],
+    read_link: Callable[[], _Link],
     directory: str | os.PathLike[str],
     options: RequestOptions,
 ) -> SavedDownload:
@@ -263,7 +265,7 @@ def download_to(
 
 async def async_download(
     client: AsyncZeroGen,
-    read_link: Callable[[], Awaitable[AssetDownload]],
+    read_link: Callable[[], Awaitable[_Link]],
     destination: DownloadDestination | None,
     options: RequestOptions,
 ) -> Download | DownloadInfo:
@@ -281,7 +283,7 @@ async def async_download(
 
 async def async_download_to(
     client: AsyncZeroGen,
-    read_link: Callable[[], Awaitable[AssetDownload]],
+    read_link: Callable[[], Awaitable[_Link]],
     directory: str | os.PathLike[str],
     options: RequestOptions,
 ) -> SavedDownload:

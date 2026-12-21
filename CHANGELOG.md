@@ -56,6 +56,12 @@ Types change, and what `uploads.complete` can return.
   where 0.8 raised `RuntimeError`. Its code is `unexpected_response`,
   `retryable` is False, and its status and headers are the API's last
   response's.
+- Comments carry their `annotations`, the drawings on the asset.
+  `assets.download_comment_annotation` downloads one's picture,
+  `assets.download_comment_annotation_to` saves it into a directory, and
+  `assets.get_comment_annotation_download` reads its signed link.
+- Comments carry `shotgrid`, with the author's name, when they mirror a
+  ShotGrid Note. `created_by` is None on those.
 - Types: `Upload.error`, `UploadTarget`, `UploadSingleTarget`,
   `UploadPartsTarget`, `UploadPart`, `UploadFailedError` and
   `UploadCancelledError`.

@@ -337,6 +337,20 @@ comment = zerogen.assets.add_comment(
 zerogen.assets.update_comment(asset.id, comment.id, {"resolved": True})
 ```
 
+A comment's `annotations` are its drawings on the asset, each a picture that
+`assets.download_comment_annotation` downloads, or
+`assets.download_comment_annotation_to` saves into a directory. A comment with
+`shotgrid` set mirrors a ShotGrid Note: `shotgrid.author_name` says who wrote
+it, and it takes no reply and no resolve here.
+
+```python
+for comment in zerogen.assets.comments(asset.id):
+    for annotation in comment.annotations:
+        zerogen.assets.download_comment_annotation_to(
+            asset.id, comment.id, annotation.id, "annotations"
+        )
+```
+
 `assets.delete` moves an asset to Recently deleted, where it leaves search, its
 folders and run inputs until `assets.restore` puts it back. `folders.delete`
 deletes a folder and its subfolders. You choose what happens to their assets:

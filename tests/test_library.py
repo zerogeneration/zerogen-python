@@ -113,9 +113,20 @@ COMMENT = {
     "clipId": None,
     "body": "Too dark in the corner.",
     "mediaTimeUs": 3_128_125,
+    "annotations": [{"id": "n1", "mediaTimeUs": 3_128_125}],
     "createdAt": "2026-12-15T00:00:00.000Z",
     "createdBy": CREATOR,
+    "shotgrid": None,
     "resolvedAt": None,
+}
+ANNOTATION_DOWNLOAD = {
+    "assetId": "a1",
+    "commentId": "c1",
+    "annotationId": "n1",
+    "url": "https://storage.example.com/n1.png?X-Amz-Signature=secret",
+    "expiresAt": "2026-12-21T11:00:00.000Z",
+    "filename": "annotation.png",
+    "mimeType": "image/png",
 }
 CLIP: dict[str, Any] = {
     "id": "k1",
@@ -194,6 +205,12 @@ ROUTES: list[tuple[Callable[[Client], object], str, Any, dict[str, Any]]] = [
         "PATCH /assets/a1/comments/c1",
         {"resolved": True},
         {**COMMENT, "resolvedAt": "2026-12-15T01:00:00.000Z"},
+    ),
+    (
+        lambda z: z.assets.get_comment_annotation_download("a1", "c1", "n/1"),
+        "GET /assets/a1/comments/c1/annotations/n%2F1/download",
+        None,
+        ANNOTATION_DOWNLOAD,
     ),
     (
         lambda z: z.clips.update("k1", {"name": "SH010 Market, dawn", "description": None}),
@@ -787,6 +804,36 @@ def test_downloads_from_storage_without_the_api_key_or_any_of_the_clients_header
     assert (storage.method, storage.url) == ("GET", SIGNED)
     assert dict(storage.headers) == {"host": "storage.example.com"}
     assert storage.timeout["read"] == 120
+
+
+def test_downloads_a_comments_annotation_from_its_own_link(
+    make_client: MakeClient, tmp_path: Path
+) -> None:
+    replies = [
+        reply
+        for _ in range(3)
+        for reply in (json_response(ANNOTATION_DOWNLOAD), httpx.Response(200, content=HELLO))
+    ]
+    zerogen, calls = make_client(*replies)
+    path = tmp_path / "drawing.png"
+    info = DownloadInfo("a1", "annotation.png", "image/png", 5)
+    assert run(zerogen.assets.download_comment_annotation("a1", "c1", "n1")).content == HELLO
+    assert run(zerogen.assets.download_comment_annotation("a1", "c1", "n1", path)) == info
+    saved = run(zerogen.assets.download_comment_annotation_to("a1", "c1", "n1", tmp_path))
+    assert Path(saved.path) == tmp_path / "annotation.png"
+    assert path.read_bytes() == Path(saved.path).read_bytes() == HELLO
+    link = f"{API}/assets/a1/comments/c1/annotations/n1/download"
+    assert [call.url for call in calls] == [link, ANNOTATION_DOWNLOAD["url"]] * 3
+    assert "authorization" not in calls[1].headers
+
+
+def test_reads_a_comments_shotgrid_author_and_annotations(make_client: MakeClient) -> None:
+    mirrored = {**COMMENT, "createdBy": None, "shotgrid": {"authorName": "Sam Lee"}}
+    zerogen, _ = make_client(json_response(mirrored))
+    comment = run(zerogen.assets.update_comment("a1", "c1", {"resolved": True}))
+    assert comment.shotgrid is not None
+    assert comment.shotgrid.author_name == "Sam Lee"
+    assert comment.annotations[0].media_time_us == 3_128_125
 
 
 def test_doesnt_follow_a_storage_redirect_with_the_clients_cookies(make_client: MakeClient) -> None:

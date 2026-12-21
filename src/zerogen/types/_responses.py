@@ -1343,6 +1343,21 @@ class CreatedClip(BaseModel):
     """
 
 
+class CommentAnnotation(BaseModel):
+    id: str
+    media_time_us: int | None = Field(..., alias="mediaTimeUs")
+    """
+    The moment of the video the drawing is on, in microseconds; null on an image, and for a picture that names no moment
+    """
+
+
+class CommentShotgrid(BaseModel):
+    author_name: str | None = Field(..., alias="authorName")
+    """
+    The name of the ShotGrid person who wrote it; null when ShotGrid names none
+    """
+
+
 class Comment(BaseModel):
     id: str
     asset_id: str = Field(..., alias="assetId")
@@ -1365,10 +1380,18 @@ class Comment(BaseModel):
     """
     The moment of a video the comment is about, in microseconds; null for the whole asset, and for a reply
     """
+    annotations: list[CommentAnnotation]
+    """
+    The comment's drawings on the asset, in order, each a picture: download one with `GET /assets/{assetId}/comments/{commentId}/annotations/{annotationId}/download`. A reply has none
+    """
     created_at: datetime = Field(..., alias="createdAt")
     created_by: Creator | None = Field(..., alias="createdBy")
     """
-    The member who wrote it; null once they are gone
+    The member who wrote it; null once they are gone, and for a comment from ShotGrid
+    """
+    shotgrid: CommentShotgrid | None
+    """
+    The ShotGrid Note or Reply the comment mirrors; null for one written in ZeroGen. ShotGrid owns it, so it takes no reply and no resolve here
     """
     resolved_at: datetime | None = Field(..., alias="resolvedAt")
     """
@@ -1382,6 +1405,25 @@ class CommentList(BaseModel):
     """
     Send as cursor, with the same filters, for the next page; null on the last
     """
+
+
+class CommentAnnotationDownload(BaseModel):
+    asset_id: str = Field(..., alias="assetId")
+    comment_id: str = Field(..., alias="commentId")
+    annotation_id: str = Field(..., alias="annotationId")
+    url: str
+    """
+    A signed storage URL that downloads the picture. Anyone holding it can download the file, so keep it private. GET it without your API key: storage refuses a request that also sends an Authorization header.
+    """
+    expires_at: datetime = Field(..., alias="expiresAt")
+    """
+    When url stops starting downloads, 11 hours after the response; read the endpoint again for a new one
+    """
+    filename: str
+    """
+    The name the file downloads under
+    """
+    mime_type: str = Field(..., alias="mimeType")
 
 
 class BucketConnection(BaseModel):

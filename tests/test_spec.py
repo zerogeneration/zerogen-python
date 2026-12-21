@@ -35,6 +35,8 @@ COMPOSITE = {
     "uploads.resume",
     "assets.download",
     "assets.download_to",
+    "assets.download_comment_annotation",
+    "assets.download_comment_annotation_to",
     "assets.transform_and_wait",
     "folders.ensure_path",
 }
