@@ -6,7 +6,10 @@ import contextlib
 import mimetypes
 import os
 import re
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+import secrets
+import shutil
+import stat
+from collections.abc import AsyncIterator, Awaitable, Callable, Generator, Iterator
 from dataclasses import dataclass, field
 from typing import IO, TYPE_CHECKING, TypeAlias, Union
 
@@ -97,33 +100,74 @@ def _numbered_paths(directory: str | os.PathLike[str], name: str) -> Iterator[st
 
 
 def _write(chunks: Iterator[bytes], destination: DownloadDestination) -> int:
-    """Writes a download into a path, which it removes again if the download stops, or into
+    """Writes a download into a path, which it leaves as it was if the download stops, or into
     a file object. Returns how many bytes it wrote."""
-    if isinstance(destination, (str, os.PathLike)):
-        path = os.fspath(destination)
-        with open(path, "wb") as file:
-            return _fill(file, path, chunks)
+    if not isinstance(destination, (str, os.PathLike)):
+        return _copy(chunks, destination)
+    path = os.fspath(destination)
+    with open(path, "wb") if _is_special(path) else _replacing(path) as file:
+        return _copy(chunks, file)
+
+
+def _copy(chunks: Iterator[bytes], file: IO[bytes]) -> int:
     size = 0
     for chunk in chunks:
-        destination.write(chunk)
+        file.write(chunk)
         size += len(chunk)
     return size
+
+
+def _is_special(path: str) -> bool:
+    """Whether `path` is something a file can't replace, such as `/dev/null` or a pipe."""
+    try:
+        return not stat.S_ISREG(os.stat(path).st_mode)
+    except FileNotFoundError:
+        return False
+
+
+@contextlib.contextmanager
+def _replacing(path: str) -> Generator[IO[bytes]]:
+    """Opens a temporary file beside `path`, which takes its place when the block ends and is
+    removed if the block raises. It keeps the permissions of a file it replaces, and replaces
+    the file that a symbolic link points to rather than the link.
+
+    None of it awaits, so cancelling an async download can't leave the temporary file behind."""
+    # A process can change its directory during a download, so the path must be absolute.
+    path = os.path.join(os.getcwd(), path)
+    # Unlike this, `realpath` drops a missing directory followed by `..`, which can lead to a
+    # file that the link doesn't reach.
+    while os.path.islink(path):
+        path = os.path.join(os.path.dirname(path), os.readlink(path))
+    exists = os.path.exists(path)
+    if exists:
+        # Replacing a file needs no permission to write to it, so check for that first.
+        open(path, "ab").close()
+    temporary = os.path.join(os.path.dirname(path), f".zerogen-{secrets.token_hex(8)}.tmp")
+    try:
+        with open(temporary, "xb") as file:
+            if exists:
+                # Copies the mode and, on Linux, any ACL. Some file systems have neither.
+                with contextlib.suppress(OSError):
+                    shutil.copystat(path, temporary)
+            yield file
+        # Windows can't move a file that's still open.
+        os.replace(temporary, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.remove(temporary)
+        raise
 
 
 def _fill(file: IO[bytes], path: str, chunks: Iterator[bytes]) -> int:
     """Writes a download into a file it opened at `path`, and removes the file again if the
     download stops."""
-    size = 0
     try:
-        for chunk in chunks:
-            file.write(chunk)
-            size += len(chunk)
+        return _copy(chunks, file)
     except BaseException:
         file.close()
         with contextlib.suppress(OSError):
             os.remove(path)
         raise
-    return size
 
 
 def _create(directory: str | os.PathLike[str], name: str) -> tuple[str, IO[bytes]]:
@@ -135,11 +179,18 @@ def _create(directory: str | os.PathLike[str], name: str) -> tuple[str, IO[bytes
 
 
 async def _async_write(chunks: AsyncIterator[bytes], destination: DownloadDestination) -> int:
-    if isinstance(destination, (str, os.PathLike)):
-        path = os.fspath(destination)
+    if not isinstance(destination, (str, os.PathLike)):
+        return await _async_copy(chunks, anyio.wrap_file(destination))
+    path = os.fspath(destination)
+    if _is_special(path):
         async with await anyio.open_file(path, "wb") as file:
-            return await _async_fill(file, path, chunks)
-    file = anyio.wrap_file(destination)
+            return await _async_copy(chunks, file)
+    with _replacing(path) as temporary:
+        async with anyio.wrap_file(temporary) as file:
+            return await _async_copy(chunks, file)
+
+
+async def _async_copy(chunks: AsyncIterator[bytes], file: anyio.AsyncFile[bytes]) -> int:
     size = 0
     async for chunk in chunks:
         await file.write(chunk)
@@ -148,17 +199,13 @@ async def _async_write(chunks: AsyncIterator[bytes], destination: DownloadDestin
 
 
 async def _async_fill(file: anyio.AsyncFile[bytes], path: str, chunks: AsyncIterator[bytes]) -> int:
-    size = 0
     try:
-        async for chunk in chunks:
-            await file.write(chunk)
-            size += len(chunk)
+        return await _async_copy(chunks, file)
     except BaseException:
         file.wrapped.close()
         with contextlib.suppress(OSError):
             os.remove(path)
         raise
-    return size
 
 
 async def _async_create(

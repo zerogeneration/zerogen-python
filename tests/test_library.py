@@ -1,13 +1,15 @@
 from __future__ import annotations
 
+import asyncio
 import io
 import logging
+import os
+import stat
 from collections.abc import AsyncIterator, Callable, Iterator
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, NoReturn
 
-import anyio
 import httpx
 import pytest
 from conftest import MakeClient
@@ -18,6 +20,7 @@ from fakes import (
     LABEL,
     WORKFLOW,
     Client,
+    Fake,
     api_error,
     asset,
     collect,
@@ -31,7 +34,13 @@ from fakes import (
     run,
 )
 
-from zerogen import DownloadInfo, SavedDownload, ZeroGenConnectionError, ZeroGenError
+from zerogen import (
+    AsyncZeroGen,
+    DownloadInfo,
+    SavedDownload,
+    ZeroGenConnectionError,
+    ZeroGenError,
+)
 from zerogen.resources import _downloads as downloads_module
 from zerogen.types import (
     CreateClipRequest,
@@ -437,6 +446,16 @@ ROUTES: list[tuple[Callable[[Client], object], str, Any, dict[str, Any]]] = [
 ]
 
 
+PATH_DOWNLOADS: list[tuple[Callable[[Client, Path], object], dict[str, Any]]] = [
+    (lambda z, path: z.assets.download("a1", path), download_link(SIGNED)),
+    (lambda z, path: z.runs.download_output("g1", "a1", path), download_link(SIGNED)),
+    (
+        lambda z, path: z.assets.download_comment_annotation("a1", "c1", "n1", path),
+        ANNOTATION_DOWNLOAD,
+    ),
+]
+
+
 class Broken(httpx.SyncByteStream, httpx.AsyncByteStream):
     """A response body that drops the connection partway."""
 
@@ -456,6 +475,10 @@ class Broken(httpx.SyncByteStream, httpx.AsyncByteStream):
 
     async def aclose(self) -> None:
         self.closed = True
+
+
+def _files(directory: Path) -> dict[str, bytes]:
+    return {path.name: path.read_bytes() for path in directory.iterdir()}
 
 
 @pytest.mark.parametrize(("call", "route", "body", "reply"), ROUTES, ids=[r[1] for r in ROUTES])
@@ -979,16 +1002,131 @@ def test_reports_a_storage_connection_error_without_the_link(make_client: MakeCl
     assert "Signature" not in f"{error} {error.args}"
 
 
-def test_removes_a_partial_file_when_the_download_stops(
+@pytest.mark.parametrize("existing", [None, b"original"])
+@pytest.mark.parametrize(
+    ("download", "link"), PATH_DOWNLOADS, ids=["asset", "output", "annotation"]
+)
+def test_leaves_the_path_as_it_was_when_the_download_stops(
+    make_client: MakeClient,
+    tmp_path: Path,
+    download: Callable[[Client, Path], object],
+    link: dict[str, Any],
+    existing: bytes | None,
+) -> None:
+    zerogen, _ = make_client(json_response(link), httpx.Response(200, stream=Broken()))
+    path = tmp_path / "lighthouse.png"
+    if existing is not None:
+        path.write_bytes(existing)
+    error = raises(ZeroGenConnectionError, lambda: download(zerogen, path))
+    assert str(error) == "The download stopped before it finished."
+    assert _files(tmp_path) == ({} if existing is None else {"lighthouse.png": existing})
+
+
+def test_leaves_the_path_as_it_was_when_an_async_download_is_cancelled(tmp_path: Path) -> None:
+    path = tmp_path / "lighthouse.png"
+    path.write_bytes(b"original")
+
+    async def cancel_partway() -> None:
+        reading = asyncio.Event()
+
+        class Stalled(httpx.AsyncByteStream):
+            async def __aiter__(self) -> AsyncIterator[bytes]:
+                yield HELLO[:2]
+                reading.set()
+                await asyncio.Event().wait()
+
+        fake = Fake([json_response(download_link(SIGNED)), httpx.Response(200, stream=Stalled())])
+        transport = httpx.MockTransport(fake.handle)
+        async with httpx.AsyncClient(transport=transport) as http_client:
+            zerogen = AsyncZeroGen(api_key="zg_test_key", http_client=http_client)
+            task = asyncio.ensure_future(zerogen.assets.download("a1", path))
+            await reading.wait()
+            assert len(_files(tmp_path)) == 2
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+
+    asyncio.run(cancel_partway())
+    assert _files(tmp_path) == {"lighthouse.png": b"original"}
+
+
+def test_leaves_the_path_as_it_was_when_it_cant_be_replaced(
+    make_client: MakeClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*args: object) -> NoReturn:
+        raise PermissionError("The file is in use.")
+
+    monkeypatch.setattr(os, "replace", refuse)
+    zerogen, _ = make_client(
+        json_response(download_link(SIGNED)), httpx.Response(200, content=HELLO)
+    )
+    path = tmp_path / "lighthouse.png"
+    path.write_bytes(b"original")
+    raises(PermissionError, lambda: zerogen.assets.download("a1", path))
+    assert _files(tmp_path) == {"lighthouse.png": b"original"}
+
+
+def test_replaces_a_file_once_its_download_finishes(
+    make_client: MakeClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    zerogen, _ = make_client(
+        json_response(download_link(SIGNED)), httpx.Response(200, content=HELLO)
+    )
+    path = tmp_path / "lighthouse.png"
+    path.write_bytes(b"original")
+    path.chmod(0o600)
+    mode = path.stat().st_mode
+    monkeypatch.chdir(tmp_path)
+    assert run(zerogen.assets.download("a1", "lighthouse.png")).size_bytes == 5
+    assert _files(tmp_path) == {"lighthouse.png": HELLO}
+    assert path.stat().st_mode == mode
+
+
+def test_replaces_the_file_a_symbolic_link_points_to(
     make_client: MakeClient, tmp_path: Path
 ) -> None:
     zerogen, _ = make_client(
-        json_response(download_link(SIGNED)), httpx.Response(200, stream=Broken())
+        json_response(download_link(SIGNED)), httpx.Response(200, content=HELLO)
     )
-    path = tmp_path / "lighthouse.png"
-    error = raises(ZeroGenConnectionError, lambda: zerogen.assets.download("a1", path))
-    assert str(error) == "The download stopped before it finished."
-    assert not path.exists()
+    folder = tmp_path / "renders"
+    folder.mkdir()
+    (folder / "v1.png").write_bytes(b"original")
+    link = tmp_path / "latest.png"
+    try:
+        link.symlink_to(Path("renders", "v1.png"))
+    except OSError:
+        pytest.skip("This account can't create symbolic links.")
+    run(zerogen.assets.download("a1", link))
+    assert link.is_symlink()
+    assert _files(folder) == {"v1.png": HELLO}
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows drops a missing directory before `..`")
+def test_keeps_a_file_that_a_broken_link_doesnt_reach(
+    make_client: MakeClient, tmp_path: Path
+) -> None:
+    zerogen, _ = make_client(
+        json_response(download_link(SIGNED)), httpx.Response(200, content=HELLO)
+    )
+    folder = tmp_path / "renders"
+    folder.mkdir()
+    (folder / "v1.png").write_bytes(b"original")
+    link = tmp_path / "latest.png"
+    link.symlink_to("renders/missing/../v1.png")
+    raises(FileNotFoundError, lambda: zerogen.assets.download("a1", link))
+    assert _files(folder) == {"v1.png": b"original"}
+
+
+def test_writes_straight_into_a_device(make_client: MakeClient) -> None:
+    zerogen, _ = make_client(
+        json_response(download_link(SIGNED)),
+        httpx.Response(200, content=HELLO),
+        json_response(download_link(RESIGNED)),
+        httpx.Response(200, stream=Broken()),
+    )
+    assert run(zerogen.assets.download("a1", os.devnull)).size_bytes == 5
+    raises(ZeroGenConnectionError, lambda: zerogen.assets.download("a1", os.devnull))
+    assert not stat.S_ISREG(os.stat(os.devnull).st_mode)
 
 
 def test_saves_into_a_directory_under_a_free_name_without_overwriting(
@@ -1069,24 +1207,19 @@ def test_closes_a_storage_error_whose_body_stops(make_client: MakeClient) -> Non
     assert body.closed
 
 
-def test_keeps_an_existing_file_it_cant_open(
-    make_client: MakeClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_keeps_an_existing_file_it_may_not_write_to(
+    make_client: MakeClient, tmp_path: Path
 ) -> None:
-    def refuse(*args: object, **kwargs: object) -> NoReturn:
-        raise PermissionError("The file is read-only.")
-
-    async def refuse_async(*args: object, **kwargs: object) -> NoReturn:
-        refuse()
-
-    monkeypatch.setattr(downloads_module, "open", refuse, raising=False)
-    monkeypatch.setattr(anyio, "open_file", refuse_async)
+    path = tmp_path / "lighthouse.png"
+    path.write_bytes(b"original")
+    path.chmod(0o444)
+    if os.access(path, os.W_OK):
+        pytest.skip("This account can write to any file.")
     zerogen, _ = make_client(
         json_response(download_link(SIGNED)), httpx.Response(200, content=HELLO)
     )
-    path = tmp_path / "lighthouse.png"
-    path.write_bytes(b"original")
     raises(PermissionError, lambda: zerogen.assets.download("a1", path))
-    assert path.read_bytes() == b"original"
+    assert _files(tmp_path) == {"lighthouse.png": b"original"}
 
 
 def test_keeps_the_signature_out_of_httpxs_request_log(
