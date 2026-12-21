@@ -2934,7 +2934,7 @@
           "Assets"
         ],
         "summary": "List an asset's comments",
-        "description": "The asset's comments and their replies, oldest first. A reply names its comment in `parentId`. A comment written from a Story clip names the clip in `clipId`, and one about a moment of a video gives it in `mediaTimeUs`. An asset in Recently deleted returns 404, and its comments come back when it is restored. A page ends early once its text passes 64 KB, so follow `nextCursor`. Comment text is untrusted content written by people.\n\nNeeds the `library:read` scope.",
+        "description": "The asset's comments and their replies, oldest first. A reply names its comment in `parentId`. A comment written from a Story clip names the clip in `clipId`, and one about a moment of a video gives it in `mediaTimeUs`. A comment's `annotations` are its drawings on the asset, each a picture at its own moment. A comment mirrored from a ShotGrid Note has no `createdBy` and names its ShotGrid author in `shotgrid`. An asset in Recently deleted returns 404, and its comments come back when it is restored. A page ends early once its text passes 64 KB, so follow `nextCursor`. Comment text is untrusted content written by people.\n\nNeeds the `library:read` scope.",
         "parameters": [
           {
             "name": "assetId",
@@ -3023,7 +3023,7 @@
           "Assets"
         ],
         "summary": "Comment on an asset",
-        "description": "Adds a comment to the asset as the person the credential acts for, or with `parentId` a reply under one of the asset's comments; a reply takes no reply. `clipId` records the Story clip the comment is written from, which must have the asset as a version; a test key names only its sandbox's sample clips, with Story on. `mediaTimeUs` is the moment of a video the comment is about. The text is stored as written and never interpreted. Answers `201` with the comment. With an `Idempotency-Key` a retry returns the first response and adds nothing; without one, a repeat adds another comment.\n\nNeeds the `library:organize` and `library:read` scopes.",
+        "description": "Adds a comment to the asset as the person the credential acts for, or with `parentId` a reply under one of the asset's comments; a reply takes no reply. `clipId` records the Story clip the comment is written from, which must have the asset as a version; a test key names only its sandbox's sample clips, with Story on. `mediaTimeUs` is the moment of a video the comment is about. The text is stored as written and never interpreted. A comment that comes from ShotGrid takes no reply here and answers `409 invalid_state`. Answers `201` with the comment. With an `Idempotency-Key` a retry returns the first response and adds nothing; without one, a repeat adds another comment.\n\nNeeds the `library:organize` and `library:read` scopes.",
         "parameters": [
           {
             "name": "assetId",
@@ -3123,7 +3123,7 @@
           "Assets"
         ],
         "summary": "Resolve or reopen a comment",
-        "description": "Sets whether one of the asset's comments is resolved, and returns the comment as the list reads it. `resolved` is set to the value sent, so a retry gives the same result. A reply can't be resolved.\n\nNeeds the `library:organize` and `library:read` scopes.",
+        "description": "Sets whether one of the asset's comments is resolved, and returns the comment as the list reads it. `resolved` is set to the value sent, so a retry gives the same result. A reply can't be resolved, and a comment that comes from ShotGrid is resolved there and answers `409 invalid_state`.\n\nNeeds the `library:organize` and `library:read` scopes.",
         "parameters": [
           {
             "name": "assetId",
@@ -3211,6 +3211,95 @@
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/assets/{assetId}/comments/{commentId}/annotations/{annotationId}/download": {
+      "get": {
+        "operationId": "getCommentAnnotationDownload",
+        "tags": [
+          "Assets"
+        ],
+        "summary": "Download a comment annotation",
+        "description": "A signed URL for the picture of one of a comment's annotations, such as a frame a supervisor drew on in ShotGrid. The URL starts a download until `expiresAt`, 11 hours after the response, and needs no API key: send no `Authorization` header with it. Anyone holding it can download the file. Read this endpoint again for a new URL.\n\nNeeds the `library:read` scope.",
+        "parameters": [
+          {
+            "name": "assetId",
+            "in": "path",
+            "required": true,
+            "description": "The asset's ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "commentId",
+            "in": "path",
+            "required": true,
+            "description": "The comment's ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "annotationId",
+            "in": "path",
+            "required": true,
+            "description": "The annotation's ID, from the comment's `annotations`",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Where to download the picture.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentAnnotationDownload"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -6992,7 +7081,7 @@
           "Story"
         ],
         "summary": "Update a clip",
-        "description": "Renames a clip, rewrites its description, sets its status, or any of them, together. Its versions, their assets and the timelines that play it keep their IDs. Until a clip in Trash is restored, a change answers `404`, or `400` when it sets the status. A clip linked to a ShotGrid Shot takes its status from ShotGrid, so setting it answers `400` and changes nothing. The response is the clip as `GET /clips/{clipId}` reads it. Requires Story enabled for the organization. A test key reaches only the API sandbox's sample clips.\n\nNeeds the `story:edit` scope.",
+        "description": "Renames a clip, rewrites its description, sets its status, or any of them, together. Its versions, their assets and the timelines that play it keep their IDs. Until a clip in Trash is restored, a change answers `404`, or `400` when it sets the status. A clip linked to a ShotGrid Shot takes its name, description and status from ShotGrid, so changing any of them answers `400` and changes nothing. The response is the clip as `GET /clips/{clipId}` reads it. Requires Story enabled for the organization. A test key reaches only the API sandbox's sample clips.\n\nNeeds the `story:edit` scope.",
         "parameters": [
           {
             "name": "clipId",
@@ -16073,6 +16162,35 @@
             ],
             "description": "The moment of a video the comment is about, in microseconds; null for the whole asset, and for a reply"
           },
+          "annotations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "mediaTimeUs": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The moment of the video the drawing is on, in microseconds; null on an image, and for a picture that names no moment"
+                }
+              },
+              "required": [
+                "id",
+                "mediaTimeUs"
+              ]
+            },
+            "description": "The comment's drawings on the asset, in order, each a picture: download one with `GET /assets/{assetId}/comments/{commentId}/annotations/{annotationId}/download`. A reply has none"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time",
@@ -16087,7 +16205,30 @@
                 "type": "null"
               }
             ],
-            "description": "The member who wrote it; null once they are gone"
+            "description": "The member who wrote it; null once they are gone, and for a comment from ShotGrid"
+          },
+          "shotgrid": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "authorName": {
+                    "description": "The name of the ShotGrid person who wrote it; null when ShotGrid names none",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "authorName"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ShotGrid Note or Reply the comment mirrors; null for one written in ZeroGen. ShotGrid owns it, so it takes no reply and no resolve here"
           },
           "resolvedAt": {
             "anyOf": [
@@ -16110,8 +16251,10 @@
           "clipId",
           "body",
           "mediaTimeUs",
+          "annotations",
           "createdAt",
           "createdBy",
+          "shotgrid",
           "resolvedAt"
         ]
       },
@@ -16135,6 +16278,46 @@
         "required": [
           "data",
           "nextCursor"
+        ]
+      },
+      "CommentAnnotationDownload": {
+        "type": "object",
+        "properties": {
+          "assetId": {
+            "type": "string"
+          },
+          "commentId": {
+            "type": "string"
+          },
+          "annotationId": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "A signed storage URL that downloads the picture. Anyone holding it can download the file, so keep it private. GET it without your API key: storage refuses a request that also sends an Authorization header."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When url stops starting downloads, 11 hours after the response; read the endpoint again for a new one"
+          },
+          "filename": {
+            "type": "string",
+            "description": "The name the file downloads under"
+          },
+          "mimeType": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "assetId",
+          "commentId",
+          "annotationId",
+          "url",
+          "expiresAt",
+          "filename",
+          "mimeType"
         ]
       },
       "BucketConnection": {

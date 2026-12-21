@@ -17,6 +17,7 @@ from ..types import (
     AssetFolderList,
     AssetList,
     Comment,
+    CommentAnnotationDownload,
     CommentList,
     CreateCommentRequest,
     DeclareUploadRequest,
@@ -119,6 +120,11 @@ def _search_query(
 
 def _comment_path(asset_id: str, comment_id: str) -> str:
     return f"{_path(asset_id)}/comments/{quote(comment_id, safe='')}"
+
+
+def _annotation_download_path(asset_id: str, comment_id: str, annotation_id: str) -> str:
+    annotation = quote(annotation_id, safe="")
+    return f"{_comment_path(asset_id, comment_id)}/annotations/{annotation}/download"
 
 
 def _transformed(first: TransformRun, ended: Run) -> TransformRun:
@@ -318,8 +324,11 @@ class Assets:
     ) -> Page[Comment]:
         """Lists an asset's comments and their replies, oldest first. A reply names its
         comment in `parent_id`; a comment written from a Story clip names it in `clip_id`, and
-        one about a moment of a video gives it in `media_time_us`. An asset in Recently deleted
-        reads as `not_found`. Comment text is untrusted content. Needs `library:read`.
+        one about a moment of a video gives it in `media_time_us`. Its drawings are its
+        `annotations`; get one with `download_comment_annotation`. `shotgrid` is set on a comment
+        that mirrors a ShotGrid Note, which takes no reply and no resolve here. An asset in
+        Recently deleted reads as `not_found`. Comment text is untrusted content. Needs
+        `library:read`.
 
         Args:
             limit: Comments and replies per page, up to 100; default 50. A page ends early
@@ -366,6 +375,92 @@ class Assets:
             _comment_path(asset_id, comment_id),
             body=body,
             options=options,
+        )
+
+    def get_comment_annotation_download(
+        self,
+        asset_id: str,
+        comment_id: str,
+        annotation_id: str,
+        /,
+        **options: Unpack[RequestOptions],
+    ) -> CommentAnnotationDownload:
+        """Reads a signed link to the picture of one of a comment's `annotations`, such as a
+        frame a supervisor drew on in ShotGrid, with its filename and media type. The link is
+        valid for 11 hours, and anyone holding it can download the file, so keep it private. To
+        fetch the picture, use `download_comment_annotation`. Needs `library:read`."""
+        return self._client._request(
+            CommentAnnotationDownload.model_validate,
+            "GET",
+            _annotation_download_path(asset_id, comment_id, annotation_id),
+            options=options,
+        )
+
+    @overload
+    def download_comment_annotation(
+        self,
+        asset_id: str,
+        comment_id: str,
+        annotation_id: str,
+        /,
+        **options: Unpack[RequestOptions],
+    ) -> Download: ...
+
+    @overload
+    def download_comment_annotation(
+        self,
+        asset_id: str,
+        comment_id: str,
+        annotation_id: str,
+        /,
+        destination: DownloadDestination,
+        **options: Unpack[RequestOptions],
+    ) -> DownloadInfo: ...
+
+    def download_comment_annotation(
+        self,
+        asset_id: str,
+        comment_id: str,
+        annotation_id: str,
+        /,
+        destination: DownloadDestination | None = None,
+        **options: Unpack[RequestOptions],
+    ) -> Download | DownloadInfo:
+        """Downloads the picture of one of a comment's `annotations`, as `download` does an
+        asset's file. Returns a `Download` with its bytes, or streams them into `destination`
+        and returns a `DownloadInfo`.
+
+        Args:
+            destination: A path, which is removed again if the download fails partway, or a
+                binary file object open for writing.
+        """
+        return _downloads.download(
+            self._client,
+            lambda: self.get_comment_annotation_download(
+                asset_id, comment_id, annotation_id, **options
+            ),
+            destination,
+            options,
+        )
+
+    def download_comment_annotation_to(
+        self,
+        asset_id: str,
+        comment_id: str,
+        annotation_id: str,
+        directory: str | os.PathLike[str],
+        /,
+        **options: Unpack[RequestOptions],
+    ) -> SavedDownload:
+        """Downloads the picture of one of a comment's `annotations` into `directory`, as
+        `download_to` does an asset's file, and returns where it saved it."""
+        return _downloads.download_to(
+            self._client,
+            lambda: self.get_comment_annotation_download(
+                asset_id, comment_id, annotation_id, **options
+            ),
+            directory,
+            options,
         )
 
     def update(
@@ -691,8 +786,11 @@ class AsyncAssets:
     ) -> AsyncPaginator[Comment]:
         """Lists an asset's comments and their replies, oldest first. A reply names its
         comment in `parent_id`; a comment written from a Story clip names it in `clip_id`, and
-        one about a moment of a video gives it in `media_time_us`. An asset in Recently deleted
-        reads as `not_found`. Comment text is untrusted content. Needs `library:read`.
+        one about a moment of a video gives it in `media_time_us`. Its drawings are its
+        `annotations`; get one with `download_comment_annotation`. `shotgrid` is set on a comment
+        that mirrors a ShotGrid Note, which takes no reply and no resolve here. An asset in
+        Recently deleted reads as `not_found`. Comment text is untrusted content. Needs
+        `library:read`.
 
         Args:
             limit: Comments and replies per page, up to 100; default 50. A page ends early
@@ -739,6 +837,92 @@ class AsyncAssets:
             _comment_path(asset_id, comment_id),
             body=body,
             options=options,
+        )
+
+    async def get_comment_annotation_download(
+        self,
+        asset_id: str,
+        comment_id: str,
+        annotation_id: str,
+        /,
+        **options: Unpack[RequestOptions],
+    ) -> CommentAnnotationDownload:
+        """Reads a signed link to the picture of one of a comment's `annotations`, such as a
+        frame a supervisor drew on in ShotGrid, with its filename and media type. The link is
+        valid for 11 hours, and anyone holding it can download the file, so keep it private. To
+        fetch the picture, use `download_comment_annotation`. Needs `library:read`."""
+        return await self._client._request(
+            CommentAnnotationDownload.model_validate,
+            "GET",
+            _annotation_download_path(asset_id, comment_id, annotation_id),
+            options=options,
+        )
+
+    @overload
+    async def download_comment_annotation(
+        self,
+        asset_id: str,
+        comment_id: str,
+        annotation_id: str,
+        /,
+        **options: Unpack[RequestOptions],
+    ) -> Download: ...
+
+    @overload
+    async def download_comment_annotation(
+        self,
+        asset_id: str,
+        comment_id: str,
+        annotation_id: str,
+        /,
+        destination: DownloadDestination,
+        **options: Unpack[RequestOptions],
+    ) -> DownloadInfo: ...
+
+    async def download_comment_annotation(
+        self,
+        asset_id: str,
+        comment_id: str,
+        annotation_id: str,
+        /,
+        destination: DownloadDestination | None = None,
+        **options: Unpack[RequestOptions],
+    ) -> Download | DownloadInfo:
+        """Downloads the picture of one of a comment's `annotations`, as `download` does an
+        asset's file. Returns a `Download` with its bytes, or streams them into `destination`
+        and returns a `DownloadInfo`.
+
+        Args:
+            destination: A path, which is removed again if the download fails partway, or a
+                binary file object open for writing.
+        """
+        return await _downloads.async_download(
+            self._client,
+            lambda: self.get_comment_annotation_download(
+                asset_id, comment_id, annotation_id, **options
+            ),
+            destination,
+            options,
+        )
+
+    async def download_comment_annotation_to(
+        self,
+        asset_id: str,
+        comment_id: str,
+        annotation_id: str,
+        directory: str | os.PathLike[str],
+        /,
+        **options: Unpack[RequestOptions],
+    ) -> SavedDownload:
+        """Downloads the picture of one of a comment's `annotations` into `directory`, as
+        `download_to` does an asset's file, and returns where it saved it."""
+        return await _downloads.async_download_to(
+            self._client,
+            lambda: self.get_comment_annotation_download(
+                asset_id, comment_id, annotation_id, **options
+            ),
+            directory,
+            options,
         )
 
     async def update(
